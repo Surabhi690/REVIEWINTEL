@@ -4,7 +4,7 @@ import { api } from '../lib/api'
 import { useAuth } from '../lib/auth'
 import { ago } from '../lib/format'
 import type { Review } from '../lib/types'
-import { Badge, COLOR, SampleTag, Stars } from './ui'
+import { Badge, COLOR, SampleTag, Stars, StatusBadge } from './ui'
 
 const VERIFICATION: Record<string, string> = {
   verified: 'Verified purchase', claimed: 'Says they bought it (not verified)', unverified: 'Purchase not verified',
@@ -49,7 +49,7 @@ export default function ReviewCard({ review, onEdit, showProduct }: { review: Re
         {review.sentiment && <Badge label={review.sentiment.label} />}
         <span className="text-muted" title={review.date ?? ''}>{ago(review.date)}</span>
         {review.is_synthetic && <SampleTag />}
-        {review.status !== 'approved' && <span className="rounded bg-wash px-1.5 text-xs font-medium">{review.status === 'pending' ? 'Waiting for approval' : review.status}</span>}
+        {review.status !== 'approved' && <StatusBadge status={review.status} />}
       </div>
       {showProduct && <p className="mt-1 font-semibold">{review.product_name}</p>}
       <p className="mt-2 max-w-[70ch]">{review.body}</p>

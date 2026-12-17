@@ -4,7 +4,7 @@ A review platform with two sides. Shoppers look up a product, read what others e
 
 Built with React, TypeScript and Tailwind on the front, FastAPI and SQLAlchemy on the back.
 
-![Product page](docs/product-page.png)
+![Home page](docs/home-page.png)
 
 ## Running it
 
@@ -50,11 +50,19 @@ All products, brands and reviews that come with the project are invented. They a
 
 `python seed.py --reset` wipes the database and loads the demo data again.
 
+## Updating an older copy
+
+Copy the new files over the old ones and start the app as usual. The database is upgraded on startup and your accounts, products and reviews are kept. It is still worth copying `backend/reviewintel.db` somewhere safe first.
+
 ## What is in it
 
-For shoppers: search by name, brand or keyword, add a product from its link, a product page with a tick for every review, filters by sentiment, stars, aspect, source and date, a question box over the reviews, comparison of up to four products, and writing or editing your own review with photos.
+For shoppers: a home page with trending and recently reviewed products, search by name, brand or keyword, add a product from its link, a product page with a tick for every review, filters by sentiment, stars, aspect, source and date, a question box over the reviews, comparison of up to four products, and writing or editing your own review with photos.
 
-For the admin: counts and charts, a sentiment monitor that compares periods, a review timeline with complaint spikes, per-product tables, an aspect heatmap, generated insights with the reviews behind them, moderation with history, CSV/Excel import and CSV/PDF export.
+Each account has a profile page with review counts, saved and recently viewed products, account activity, a profile picture and a password change. My Reviews shows where every review stands, including the moderator's reason if one was rejected. A new or edited review stays pending until an admin approves it.
+
+![Product page](docs/product-page.png)
+
+For the admin: counts and charts, a sentiment monitor that compares periods, a review timeline with complaint spikes, per-product tables, an aspect heatmap, generated insights with the reviews behind them, moderation with history, product editing, a list of what is waiting and what customers did recently, CSV/Excel import and CSV/PDF export.
 
 ![Admin overview](docs/admin-overview.png)
 
@@ -97,6 +105,7 @@ For other sites it checks `robots.txt`, then reads the product data the page pub
 - Aspect detection is a keyword list, so unusual wording gets missed.
 - The question box matches on words (TF-IDF), not meaning.
 - Login throttling is kept in memory and resets when the server restarts.
+- You can't change your email address. Doing that safely needs a verification email, and the app doesn't send mail.
 
 ## Tests
 
@@ -111,7 +120,7 @@ python -m pytest
 backend/
   app/ai/         sentiment, aspects, topics, verdicts
   app/services/   link reading, import, analytics, reports
-  app/routers/    API (auth, products, reviews, admin)
+  app/routers/    API (auth, profile, products, reviews, admin)
   alembic/        database migrations
   seed.py         demo data
 frontend/src/

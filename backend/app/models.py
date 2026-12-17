@@ -31,6 +31,9 @@ class User(Row, Base):
     name: Mapped[str] = mapped_column(String(120))
     password_hash: Mapped[str] = mapped_column(String(128))
     role: Mapped[str] = mapped_column(String(20), default="customer")
+    avatar: Mapped[str] = mapped_column(String(120), default="", server_default="")
+    # Raised when the password changes, which signs out older sessions.
+    token_version: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
 
 
 class Admin(Row, Base):
@@ -43,6 +46,21 @@ class UserPreference(Row, Base):
     __tablename__ = "user_preferences"
     user_id: Mapped[int] = fk("users.id", unique=True)
     categories: Mapped[list] = mapped_column(JSON, default=list)
+
+
+class SavedProduct(Row, Base):
+    __tablename__ = "saved_products"
+    __table_args__ = (UniqueConstraint("user_id", "product_id"),)
+    user_id: Mapped[int] = fk("users.id")
+    product_id: Mapped[int] = fk("products.id")
+
+
+class ProductView(Row, Base):
+    __tablename__ = "product_views"
+    __table_args__ = (UniqueConstraint("user_id", "product_id"),)
+    user_id: Mapped[int] = fk("users.id")
+    product_id: Mapped[int] = fk("products.id")
+    viewed_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
 
 class Brand(Row, Base):

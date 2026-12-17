@@ -35,7 +35,28 @@ def home(db: Session = Depends(get_db)):
         Review.status == "approved", Review.original_date >= month_ago).group_by(Review.product_id)).all())
     top = lambda key: sorted(rows, key=key, reverse=True)[:4]
     well_reviewed = [r for r in rows if r["evidence"] != "Insufficient evidence"]
+    approved = analytics.load(db)
+    by_id = {r["id"]: r for r in rows}
+    latest: dict[int, Review] = {}
+    for review in sorted((r for r in approved if r.original_date), key=lambda r: (r.original_date, r.id), reverse=True):
+        latest.setdefault(review.product_id, review)
+    highlights = []
+    for kind in ("positive", "negative"):
+        points = []
+        for row in rows:
+            table = analytics.aspect_table([r for r in approved if r.product_id == row["id"]])
+            if table and row["evidence"] != "Insufficient evidence":
+                best = max(table, key=lambda a: a[kind])
+                if best[kind] >= 3:
+                    points.append({"kind": kind, "aspect": best["aspect"], "count": best[kind],
+                                   "total": row["stats"]["total"], "id": row["id"], "name": row["name"]})
+        highlights += sorted(points, key=lambda p: -p["count"] / p["total"])[:3]
     return {
+        "highlights": highlights,
+        "recently_reviewed": [{**by_id[pid], "last_review": {"body": r.body, "date": r.original_date,
+                                                             "is_synthetic": r.is_synthetic}}
+                              for pid, r in list(latest.items())[:4]],
+        "categories": [{"name": c, "count": sum(r["category"] == c for r in rows)} for c in CATEGORIES],
         "trending": [{**r, "recent": recent.get(r["id"], 0)} for r in top(lambda r: (recent.get(r["id"], 0), r["views"]))],
         "newest": top(lambda r: r["created_at"]),
         "most_reviewed": top(lambda r: r["stats"]["total"]),
@@ -101,8 +122,6 @@ def create(body: ProductIn, user: User = Depends(current_user), db: Session = De
 @router.get("/products/{product_id}")
 def detail(product_id: int, db: Session = Depends(get_db)):
     p = get_product(db, product_id)
-    p.view_count += 1
-    db.commit()
     reviews = analytics.load(db, p.id)
     limits = analytics.thresholds(db)
     stats = analytics.summarise(reviews)
@@ -164,6 +183,7 @@ def compare(ids: str, user: User | None = Depends(optional_user), db: Session = 
             vals := [getattr(r, field) for r in reviews if getattr(r, field)]) else None
         items.append({
             **analytics.card(p), "stats": analytics.summarise(reviews), "evidence": v["evidence"],
+            "specs": [{"name": s.name, "value": s.value} for s in p.specs], "variants": p.variants,
             "quality": average("quality_rating"), "value": average("value_rating"),
             "loved": v["loved"], "disliked": v["disliked"], "timeline": analytics.timeline(reviews)[-6:],
         })

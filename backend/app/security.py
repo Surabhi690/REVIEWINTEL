@@ -42,7 +42,8 @@ def clear_throttle(key: str) -> None:
 
 def create_token(user: User) -> str:
     expires = datetime.now(timezone.utc) + timedelta(hours=get_settings().token_hours)
-    return jwt.encode({"sub": str(user.id), "exp": expires}, get_settings().jwt_secret, algorithm="HS256")
+    claims = {"sub": str(user.id), "ver": user.token_version, "exp": expires}
+    return jwt.encode(claims, get_settings().jwt_secret, algorithm="HS256")
 
 
 def optional_user(
@@ -52,7 +53,9 @@ def optional_user(
         return None
     try:
         payload = jwt.decode(creds.credentials, get_settings().jwt_secret, algorithms=["HS256"])
-        return db.get(User, int(payload["sub"]))
+        user = db.get(User, int(payload["sub"]))
+        # Tokens issued before versions existed count as version 0.
+        return user if user and payload.get("ver", 0) == user.token_version else None
     except (jwt.PyJWTError, KeyError, ValueError):
         return None
 

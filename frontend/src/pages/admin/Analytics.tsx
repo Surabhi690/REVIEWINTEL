@@ -2,8 +2,9 @@ import { useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { Counts, Stacked, Trend } from '../../components/charts'
 import ReviewCard from '../../components/ReviewCard'
-import { Empty, Loading, SentimentBar, Stat, title } from '../../components/ui'
-import { useData } from '../../lib/api'
+import { Avatar, Empty, Loading, SentimentBar, Stat, Thumb, title } from '../../components/ui'
+import { api, useData } from '../../lib/api'
+import { dayTime, localDate } from '../../lib/format'
 import type { Bucket, Label, Product, ProductCard, Review, Stats } from '../../lib/types'
 
 const KINDS: Label[] = ['positive', 'negative', 'neutral', 'mixed']
@@ -13,6 +14,42 @@ function SentimentStats({ stats, filter = {} }: { stats: Stats; filter?: Record<
   return (
     <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
       {KINDS.map((k) => <Stat key={k} label={`${title(k)} reviews`} value={stats[k]} note={`${stats.percent[k]}% of ${stats.total}`} to={reviewsLink({ ...filter, sentiment: k })} />)}
+    </div>
+  )
+}
+
+function Attention() {
+  const { data } = useData<{
+    statuses: { pending: number; approved: number; rejected: number; flagged: number }; reported: number; high_insights: number
+    activity: { name: string; avatar_url: string; text: string; at: string }[]
+  }>('/admin/attention')
+  if (!data) return null
+  const rows: [string, number, string][] = [
+    ['Reviews waiting for approval', data.statuses.pending, '/admin/reviews?status=pending'],
+    ['Reviews reported by customers', data.reported, '/admin/reviews?queue=reported'],
+    ['Reviews flagged for inspection', data.statuses.flagged, '/admin/reviews?status=flagged'],
+    ['High severity insights', data.high_insights, '/admin/intelligence'],
+  ]
+  return (
+    <div className="grid gap-4 xl:grid-cols-2">
+      <section className="panel">
+        <h3 className="mb-2">Notifications</h3>
+        {rows.map(([name, n, to]) => (
+          <Link key={name} to={to} className="flex justify-between border-b border-line py-2.5 text-sm last:border-0 hover:text-brand">
+            {name}<b className={n ? 'rounded-full bg-mix/20 px-2' : 'text-muted'}>{n}</b></Link>
+        ))}
+        <p className="mt-2 text-sm text-muted">{data.statuses.approved} approved, {data.statuses.rejected} rejected.</p>
+      </section>
+      <section className="panel">
+        <h3 className="mb-2">Recent customer activity</h3>
+        {data.activity.length === 0 && <p className="text-sm text-muted">No customer activity yet.</p>}
+        {data.activity.map((a, i) => (
+          <div key={i} className="flex items-center gap-2 border-b border-line py-1.5 text-sm last:border-0">
+            <Avatar person={a} size={24} /><span className="min-w-0 flex-1 truncate"><b>{a.name}</b>: {a.text.toLowerCase().replace('your ', 'their ')}</span>
+            <span className="shrink-0 text-muted">{dayTime(a.at)}</span>
+          </div>
+        ))}
+      </section>
     </div>
   )
 }
@@ -38,6 +75,7 @@ export function Overview() {
         <Stat label="Registered customers" value={data.customers} />
         <Stat label="Pending moderation" value={data.pending} to="/admin/reviews?status=pending" />
       </div>
+      <Attention />
       <SentimentStats stats={s} />
       <Box name="Overall sentiment"><SentimentBar stats={s} /></Box>
       <div className="grid gap-4 xl:grid-cols-2">
@@ -59,9 +97,8 @@ export function Sentiment() {
   const products = useData<ProductCard[]>('/admin/products').data ?? []
   const end = new Date()
   const start = new Date(end.getTime() - (days - 1) * 86400000)
-  const iso = (d: Date) => d.toISOString().slice(0, 10)
   const all = useData<{ total: number }>('/admin/reviews?size=1')
-  const period = useData<{ current: Stats; previous: Stats }>(`/admin/timeline?product_id=${product}&start=${iso(start)}&end=${iso(end)}`)
+  const period = useData<{ current: Stats; previous: Stats }>(`/admin/timeline?product_id=${product}&start=${localDate(start)}&end=${localDate(end)}`)
   const overview = useData<{ stats: Stats; monthly: Bucket[] }>('/admin/overview')
   const one = useData<Product>(product === '0' ? '/products/' + (products[0]?.id ?? 1) : `/products/${product}`)
   const picked = products.find((p) => String(p.id) === product)
@@ -160,9 +197,10 @@ export function Products() {
           <thead><tr>{['Product', 'Category', 'Total', 'Positive', 'Negative', 'Neutral', 'Mixed', 'Avg rating', 'Latest review', ''].map((h) => <th key={h}>{h}</th>)}</tr></thead>
           <tbody>{rows.map((p) => (
             <tr key={p.id}>
-              <td><Link className="link" to={`/admin/products/${p.id}`}>{p.name}</Link></td><td>{p.category}</td><td>{p.stats.total}</td><td>{p.stats.positive}</td><td>{p.stats.negative}</td><td>{p.stats.neutral}</td><td>{p.stats.mixed}</td>
+              <td><div className="flex min-w-56 items-center gap-2"><Thumb product={p} size={36} /><Link className="link" to={`/admin/products/${p.id}`}>{p.name}</Link></div></td><td>{p.category}</td><td>{p.stats.total}</td><td>{p.stats.positive}</td><td>{p.stats.negative}</td><td>{p.stats.neutral}</td><td>{p.stats.mixed}</td>
               <td>{p.stats.average_rating ?? 'None'}</td><td>{p.stats.latest ?? 'Unknown'}</td>
-              <td><button className="text-sm text-neg underline" onClick={async () => { if (window.confirm(`Delete ${p.name} and all its reviews? This cannot be undone.`)) { const { api } = await import('../../lib/api'); await api.send(`/admin/products/${p.id}`, undefined, 'DELETE'); reload() } }}>Delete</button></td>
+              <td className="whitespace-nowrap"><Link className="btn-plain mr-2" to={`/admin/products/${p.id}/edit`}>Edit</Link>
+                <button className="btn-plain !text-neg" onClick={async () => { if (window.confirm(`Delete ${p.name} and all its reviews? This cannot be undone.`)) { await api.send(`/admin/products/${p.id}`, undefined, 'DELETE'); reload() } }}>Delete</button></td>
             </tr>
           ))}</tbody>
         </table>

@@ -2,14 +2,16 @@ import { useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { api } from '../lib/api'
 import { useAuth } from '../lib/auth'
+import { localDate } from '../lib/format'
 import type { Review } from '../lib/types'
 import { Analysis } from './ReviewCard'
-import { ErrorNote } from './ui'
+import { ErrorNote, StatusBadge } from './ui'
 
 const SCORES = [['quality_rating', 'Product quality', 'quality'], ['value_rating', 'Value for money', 'value'],
   ['packaging_rating', 'Packaging', 'packaging'], ['performance_rating', 'Performance', 'performance']] as const
 
-export default function ReviewForm({ productId, initial, onSaved }: { productId: number; initial?: Review; onSaved: () => void }) {
+// Give this a `key` of the review being edited, so switching reviews starts a fresh form.
+export default function ReviewForm({ productId, initial, onSaved }: { productId: number; initial?: Review; onSaved: (review: Review) => void }) {
   const { user } = useAuth()
   const [form, setForm] = useState({
     rating: initial?.rating ?? 0, body: initial?.body ?? '', pros: initial?.pros ?? '', cons: initial?.cons ?? '',
@@ -25,8 +27,11 @@ export default function ReviewForm({ productId, initial, onSaved }: { productId:
   if (!user) return <p className="text-sm"><Link className="link" to="/login">Sign in</Link> to write about your own experience.</p>
 
   if (saved) return (
-    <div>
-      <p className="font-semibold text-pos">Review saved. It will appear publicly once a moderator approves it.</p>
+    <div role="status">
+      <p className="flex flex-wrap items-center gap-2 font-semibold text-pos">
+        Your review has been submitted successfully and is awaiting administrator approval. <StatusBadge status="pending" /></p>
+      <ErrorNote message={error} />
+      <p className="mt-1 text-sm"><Link className="link" to="/mine">See it in My Reviews</Link></p>
       <Analysis review={saved} />
     </div>
   )
@@ -41,9 +46,11 @@ export default function ReviewForm({ productId, initial, onSaved }: { productId:
       const review = initial
         ? await api.send<Review>(`/reviews/${initial.id}`, body, 'PUT')
         : await api.send<Review>(`/products/${productId}/reviews`, body)
-      for (const photo of photos) await api.upload(`/reviews/${review.id}/images`, photo).catch((err) => setError(err.message))
+      const failed: string[] = []
+      for (const photo of photos) await api.upload(`/reviews/${review.id}/images`, photo).catch((err) => failed.push(`${photo.name}: ${err.message}`))
+      if (failed.length) setError(`The review was saved, but a photo was not. ${failed.join(' ')}`)
       setSaved(review)
-      onSaved()
+      onSaved(review)
     } catch (err) {
       setError((err as Error).message)
     } finally {
@@ -74,7 +81,7 @@ export default function ReviewForm({ productId, initial, onSaved }: { productId:
           </select></label>
       ))}
       <label><span className="label">Date of experience (optional)</span>
-        <input className="field" type="date" max={new Date().toISOString().slice(0, 10)} value={form.experienced_on as string} onChange={(e) => set('experienced_on', e.target.value)} /></label>
+        <input className="field" type="date" max={localDate()} value={form.experienced_on as string} onChange={(e) => set('experienced_on', e.target.value)} /></label>
       <label><span className="label">Photos (up to 3, 3 MB each)</span>
         <input className="field" type="file" accept="image/png,image/jpeg,image/webp" multiple onChange={(e) => setPhotos([...(e.target.files ?? [])].slice(0, 3))} /></label>
       <label className="flex items-center gap-2 text-sm sm:col-span-2">

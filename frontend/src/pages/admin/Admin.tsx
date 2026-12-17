@@ -1,7 +1,11 @@
 import { Boxes, ClipboardCheck, Download, Grid3x3, History, LayoutDashboard, Lightbulb, LogOut, PanelLeft, Smile, Store } from 'lucide-react'
 import { useState } from 'react'
-import { NavLink, Route, Routes } from 'react-router-dom'
+import { Link, NavLink, Route, Routes, useLocation } from 'react-router-dom'
+import { Avatar } from '../../components/ui'
+import { useData } from '../../lib/api'
 import { useAuth } from '../../lib/auth'
+import Profile from '../Profile'
+import EditProduct from './EditProduct'
 import { Aspects, Intelligence } from './Insights'
 import { Overview, ProductAnalytics, Products, Sentiment, Timeline } from './Analytics'
 import { Moderation, Reports } from './Manage'
@@ -15,6 +19,8 @@ const PAGES = [
 export default function Admin() {
   const [wide, setWide] = useState(() => window.innerWidth > 900)
   const { user, signOut } = useAuth()
+  const { pathname } = useLocation()
+  const pending = useData<{ statuses: { pending: number } }>(`/admin/attention?at=${encodeURIComponent(pathname)}`).data?.statuses.pending
   const item = ({ isActive }: { isActive: boolean }) => `flex items-center gap-3 rounded-md px-3 py-2 text-sm ${isActive ? 'bg-white/15 text-white' : 'text-white/70 hover:text-white'}`
   return (
     <div className="flex min-h-screen bg-wash">
@@ -22,9 +28,19 @@ export default function Admin() {
         <button className="flex cursor-pointer items-center gap-3 px-3 py-3 text-white" onClick={() => setWide(!wide)} aria-label="Collapse or expand menu">
           <PanelLeft size={18} />{wide && <span className="font-display font-bold">REVIEWINTEL</span>}
         </button>
-        {PAGES.map(([to, name, Icon]) => <NavLink key={to} to={`/admin/${to}`} end={!to} className={item} title={name}><Icon size={18} className="shrink-0" />{wide && name}</NavLink>)}
+        {PAGES.map(([to, name, Icon]) => (
+          <NavLink key={to} to={`/admin/${to}`} end={!to} className={item} title={name}>
+            <Icon size={18} className="shrink-0" />{wide && name}
+            {wide && to === 'reviews' && !!pending && <span className="ml-auto rounded-full bg-mix px-1.5 text-xs font-bold text-ink" aria-label={`${pending} pending`}>{pending}</span>}
+          </NavLink>
+        ))}
         <NavLink to="/" className={`${item({ isActive: false })} mt-auto`} title="Customer site"><Store size={18} />{wide && 'Customer site'}</NavLink>
-        <button className={`${item({ isActive: false })} cursor-pointer`} onClick={signOut} title="Sign out"><LogOut size={18} />{wide && `Sign out ${user?.name}`}</button>
+        {user && (
+          <Link to="/admin/profile" className="flex items-center gap-2 rounded-md border-t border-white/15 px-1.5 py-2 text-white hover:bg-white/10" title="Admin profile">
+            <Avatar person={user} size={28} />{wide && <span className="min-w-0"><span className="block truncate text-sm font-semibold">{user.name}</span><span className="block text-xs text-white/60">Administrator</span></span>}
+          </Link>
+        )}
+        <button className={`${item({ isActive: false })} cursor-pointer`} onClick={signOut} title="Sign out"><LogOut size={18} className="shrink-0" />{wide && 'Sign out'}</button>
       </aside>
       <main className="min-w-0 flex-1 p-4 md:p-8">
         <Routes>
@@ -33,6 +49,8 @@ export default function Admin() {
           <Route path="timeline" element={<Timeline />} />
           <Route path="products" element={<Products />} />
           <Route path="products/:id" element={<ProductAnalytics />} />
+          <Route path="products/:id/edit" element={<EditProduct />} />
+          <Route path="profile" element={<Profile />} />
           <Route path="aspects" element={<Aspects />} />
           <Route path="intelligence" element={<Intelligence />} />
           <Route path="reviews" element={<Moderation />} />

@@ -1,9 +1,9 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { Counts, Trend } from '../components/charts'
 import ReviewCard from '../components/ReviewCard'
 import ReviewForm from '../components/ReviewForm'
-import { Empty, ErrorNote, Loading, SampleTag, SentimentBar, Stars, Thumb, TickStrip } from '../components/ui'
+import { Empty, ErrorNote, Loading, SampleTag, SaveButton, SentimentBar, Stars, StatusBadge, Thumb, TickStrip } from '../components/ui'
 import { api, useData } from '../lib/api'
 import { useAuth } from '../lib/auth'
 import { ago, money } from '../lib/format'
@@ -90,6 +90,21 @@ function ProductView({ id }: { id: string }) {
   const [note, setNote] = useState('')
   const list = useRef<HTMLDivElement>(null)
   const form = useRef<HTMLDivElement>(null)
+  const [mine, setMine] = useState<Review | null>(null)
+  const [justSaved, setJustSaved] = useState(false)
+
+  const counted = useRef('')
+  useEffect(() => {
+    // Once per visit, even though React runs effects twice in development.
+    if (counted.current === id) return
+    counted.current = id!
+    api.send(`/products/${id}/viewed`).catch(() => {})
+  }, [id])
+  useEffect(() => {
+    if (!user) return setMine(null)
+    api.get<Review | null>(`/products/${id}/my-review`).then(setMine).catch(() => {})
+  }, [id, user?.id, version])
+
   if (!p) return <Loading error={error} />
   const { stats: s, verdict: v } = p
 
@@ -110,7 +125,7 @@ function ProductView({ id }: { id: string }) {
       <header className="flex flex-col gap-5 sm:flex-row">
         <Thumb product={p} size={120} />
         <div className="space-y-1">
-          <h1>{p.name}</h1>
+          <div className="flex flex-wrap items-center gap-3"><h1>{p.name}</h1><SaveButton id={p.id} withText /></div>
           <p className="text-muted">{p.brand || 'Brand unknown'}, {p.category}, {money(p.price, p.currency)}</p>
           <p className="flex items-center gap-2 text-sm">
             <Stars value={s.average_rating ? Math.round(s.average_rating) : null} />
@@ -171,20 +186,34 @@ function ProductView({ id }: { id: string }) {
       </section>
 
       <section ref={form} className="panel">
-        <h2 className="mb-3">{editing ? 'Edit your review' : 'Share your experience'}</h2>
-        <ReviewForm key={editing?.id ?? 'new'} productId={p.id} initial={editing ?? undefined} onSaved={refresh} />
+        <h2 className="mb-3">{editing ? 'Edit your review' : mine && !justSaved ? 'Your review' : 'Share your experience'}</h2>
+        {mine && !editing && !justSaved ? (
+          <div className="space-y-2">
+            <p className="flex flex-wrap items-center gap-3 text-sm"><StatusBadge status={mine.status} /><Stars value={mine.rating} />You have already reviewed this product.</p>
+            <p className="max-w-[70ch]">{mine.body}</p>
+            <button className="btn-plain" onClick={() => setEditing(mine)}>Edit your review</button>
+          </div>
+        ) : (
+          <ReviewForm key={editing?.id ?? 'new'} productId={p.id} initial={editing ?? undefined} onSaved={() => { setJustSaved(true); refresh() }} />
+        )}
       </section>
 
       <section ref={list}>
         <h2 className="mb-3">All reviews</h2>
         <Explorer product={p} filters={filters} setFilters={setFilters} version={version}
-          onEdit={(r) => { setEditing(r); form.current?.scrollIntoView({ behavior: 'smooth' }) }} />
+          onEdit={(r) => { setJustSaved(false); setEditing(r); form.current?.scrollIntoView({ behavior: 'smooth' }) }} />
       </section>
     </div>
   )
 }
 
+/** A different product starts with fresh filters, forms and messages. */
 export default function Product() {
+  const { id } = useParams()
+  return <ProductPage key={id} />
+}
+
+function ProductPage() {
   const { id } = useParams()
   return <ProductView key={id} id={id!} />
 }

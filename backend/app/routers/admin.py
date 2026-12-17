@@ -7,12 +7,13 @@ from sqlalchemy.orm import Session
 
 from ..ai import text, verdict
 from ..database import get_db
-from ..models import (AIInsight, AppSetting, AuditLog, ModerationHistory, Notification, Product, Review,
-                      ReviewReport, User)
-from ..schemas import Moderate, Thresholds
+from ..models import (AIInsight, AppSetting, AuditLog, Brand, ModerationHistory, Notification, Product,
+                      ProductSpecification, Review, ReviewReport, User)
+from ..schemas import Moderate, ProductIn, Thresholds
 from ..security import audit, require_admin
 from ..services import analytics, discovery, reports
 from .common import review_out
+from .profile import ACTIVITY
 
 router = APIRouter(prefix="/api/admin", tags=["admin"], dependencies=[Depends(require_admin)])
 
@@ -52,6 +53,45 @@ def product_table(db: Session = Depends(get_db)):
     return analytics.product_rows(db, public=False)
 
 
+@router.put("/products/{product_id}")
+def update_product(product_id: int, body: ProductIn, admin: User = Depends(require_admin),
+                   db: Session = Depends(get_db)):
+    product = db.get(Product, product_id)
+    if not product:
+        raise HTTPException(404, "Product not found.")
+    brand = None
+    if body.brand.strip():
+        brand = db.scalar(select(Brand).where(func.lower(Brand.name) == body.brand.strip().lower()))
+        brand = brand or Brand(name=body.brand.strip())
+    for field in ("name", "category", "description", "price", "currency", "image_url"):
+        setattr(product, field, getattr(body, field))
+    product.brand = brand
+    # Unchanged specifications keep a record of where they came from.
+    origins = {(s.name, s.value): s.origin for s in product.specs}
+    product.specs = [ProductSpecification(name=s.name, value=s.value,
+                                          origin=origins.get((s.name, s.value), "user")) for s in body.specs]
+    audit(db, admin, "product.update", product.name)
+    db.commit()
+    return {"id": product.id}
+
+
+@router.get("/attention")
+def attention(db: Session = Depends(get_db)):
+    """What is waiting on a moderator, and what customers have been doing."""
+    statuses = dict(db.execute(select(Review.status, func.count()).group_by(Review.status)).all())
+    reported = db.scalar(select(func.count(func.distinct(ReviewReport.review_id)))
+                         .where(ReviewReport.resolved.is_(False)))
+    high = db.scalar(select(func.count()).select_from(AIInsight).where(AIInsight.severity == "high"))
+    rows = db.execute(select(AuditLog, User.name, User.avatar).join(User, User.id == AuditLog.user_id)
+                      .where(User.role == "customer").order_by(AuditLog.id.desc()).limit(8)).all()
+    return {
+        "statuses": {s: statuses.get(s, 0) for s in ("pending", "approved", "rejected", "flagged")},
+        "reported": reported, "high_insights": high,
+        "activity": [{"name": name, "avatar_url": f"/uploads/{avatar}" if avatar else "",
+                      "text": ACTIVITY.get(a.action, a.action), "at": a.created_at} for a, name, avatar in rows],
+    }
+
+
 @router.delete("/products/{product_id}", status_code=204)
 def delete_product(product_id: int, admin: User = Depends(require_admin), db: Session = Depends(get_db)):
     product = db.get(Product, product_id)
@@ -89,12 +129,15 @@ def all_reviews(sentiment: str = "", status: str = "", product_id: int = 0, queu
     size = max(1, min(size, 100))
     begin = (max(page, 1) - 1) * size
     product_names = names(db)
+    pictured = {p.id: p for p in db.scalars(select(Product)).all()}
     items = []
     for r in matched[begin:begin + size]:
         item = review_out(r, None, product_names[r.product_id])
         a = r.analysis
         item["flags"] = a.flags if a else []
         item["reports"] = reports_by_review.get(r.id, [])
+        item["product_image"] = pictured[r.product_id].image_url
+        item["product_category"] = pictured[r.product_id].category
         items.append(item)
     return {"total": len(matched), "items": items}
 
@@ -112,7 +155,8 @@ def moderate(review_id: int, body: Moderate, admin: User = Depends(require_admin
     for rep in db.scalars(select(ReviewReport).where(ReviewReport.review_id == review.id)).all():
         rep.resolved = True
     if review.user_id:
-        db.add(Notification(user_id=review.user_id, message=f"Your review #{review.id} is now {body.status}."))
+        name = db.get(Product, review.product_id).name
+        db.add(Notification(user_id=review.user_id, message=f"Your review of {name} is now {body.status}."))
     audit(db, admin, "review.moderate", f"review {review.id} -> {body.status}")
     db.commit()
     return {"status": review.status}

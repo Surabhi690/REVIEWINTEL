@@ -18,6 +18,8 @@ async function request(path: string, options: RequestInit = {}) {
     const message = Array.isArray(detail)
       ? detail.map((d) => `${d.loc?.at(-1)}: ${d.msg}`).join('. ')
       : detail
+    // An expired or replaced session: let the auth context sign out.
+    if (res.status === 401 && current && path !== '/auth/login') window.dispatchEvent(new Event('session-ended'))
     throw new Error(message || `Request failed (${res.status})`)
   }
   return res

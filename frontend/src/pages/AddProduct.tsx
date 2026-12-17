@@ -1,16 +1,65 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { Check, LoaderCircle, Minus } from 'lucide-react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
-import { ErrorNote } from '../components/ui'
-import { api, useData } from '../lib/api'
+import ProductFields, { productBody, type Draft } from '../components/ProductFields'
+import { ErrorNote, ProductImage } from '../components/ui'
+import { api } from '../lib/api'
 import { useAuth } from '../lib/auth'
-
-interface Draft {
-  url: string; name: string; brand: string; category: string; description: string; price: number | string | null
-  currency: string; image_url: string; variants: string[]; specs: { name: string; value: string }[]
-  method: string; message?: string; existing_id?: number | null
-}
+import { money } from '../lib/format'
 
 const blank: Draft = { url: '', name: '', brand: '', category: 'Other', description: '', price: '', currency: 'INR', image_url: '', variants: [], specs: [], method: 'manual' }
+const STEPS = ['Paste link', 'Identify product', 'Check details', 'Save']
+
+function Steps({ current }: { current: number }) {
+  return (
+    <ol className="flex gap-2">
+      {STEPS.map((name, i) => (
+        <li key={name} aria-current={i === current ? 'step' : undefined} className={`flex-1 border-t-4 pt-2 text-xs font-semibold sm:text-sm ${i <= current ? 'border-brand text-ink' : 'border-line text-muted'}`}>
+          {i + 1}. {name}
+        </li>
+      ))}
+    </ol>
+  )
+}
+
+/** What the page really gave us, field by field. Taken before the user edits anything. */
+function Status({ found }: { found: Draft }) {
+  const read = found.method === 'page-metadata'
+  const rows: [string, boolean, string?][] = [
+    ['Name', !!found.name, read ? undefined : 'guessed from the link'], ['Brand', !!found.brand], ['Price', found.price != null && found.price !== ''],
+    ['Image', !!found.image_url], ['Description', !!found.description], ['Specifications', found.specs.length > 0],
+  ]
+  return (
+    <section className={`rounded-xl border p-4 ${read ? 'border-pos/40 bg-pos/5' : 'border-mix/50 bg-mix/10'}`} role="status">
+      <h2 className="!text-lg">{read ? 'Product identified from the page' : 'The page was not read'}</h2>
+      <p className="mt-1 text-sm">{found.message}</p>
+      <ul className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-sm">
+        {rows.map(([name, ok, note]) => (
+          <li key={name} className={`flex items-center gap-1 ${ok ? '' : 'text-muted'}`}>
+            {ok ? <Check size={14} className="text-pos" /> : <Minus size={14} />}{name}: {ok ? note ?? 'found' : 'not found'}
+          </li>
+        ))}
+      </ul>
+    </section>
+  )
+}
+
+function Preview({ draft }: { draft: Draft }) {
+  const specs = draft.specs.filter((s) => s.name && s.value)
+  return (
+    <aside className="overflow-hidden rounded-xl border border-line bg-white lg:sticky lg:top-20">
+      <ProductImage product={{ name: draft.name || 'Product', image_url: draft.image_url, category: draft.category }} className="h-52 w-full" iconSize={64} />
+      <div className="space-y-2 p-4">
+        <p className="text-sm text-muted">{draft.brand || 'Brand not given'}, {draft.category}</p>
+        <h3 className="break-words">{draft.name || 'Product name'}</h3>
+        <p className="font-display text-xl font-bold">{money(draft.price === '' || draft.price == null ? null : Number(draft.price), draft.currency)}</p>
+        <p className="line-clamp-4 text-sm">{draft.description || <span className="text-muted">No description.</span>}</p>
+        {specs.length > 0 && <table><tbody>{specs.slice(0, 6).map((s, i) => <tr key={i}><th>{s.name}</th><td className="break-all">{s.value}</td></tr>)}</tbody></table>}
+        {draft.url && <a className="link block break-all text-sm" href={draft.url} target="_blank" rel="noreferrer">Original listing</a>}
+      </div>
+    </aside>
+  )
+}
 
 export default function AddProduct() {
   const { user } = useAuth()
@@ -18,63 +67,64 @@ export default function AddProduct() {
   const [params] = useSearchParams()
   const [url, setUrl] = useState(params.get('url') ?? '')
   const [draft, setDraft] = useState<Draft | null>(null)
-  const [specText, setSpecText] = useState('')
+  const [found, setFound] = useState<Draft | null>(null)
   const [error, setError] = useState('')
-  const [busy, setBusy] = useState(false)
-  const categories = useData<{ categories: string[] }>('/meta').data?.categories ?? []
-  const set = (patch: Partial<Draft>) => setDraft((d) => ({ ...d!, ...patch }))
-
-  const show = (d: Draft) => { setDraft(d); setSpecText(d.specs.map((s) => `${s.name}: ${s.value}`).join('\n')) }
+  const [busy, setBusy] = useState<'' | 'reading' | 'saving'>('')
+  const started = useRef(false)
 
   const analyse = async (link: string) => {
-    setBusy(true)
-    setError('')
-    try { show(await api.send<Draft>('/products/preview', { url: link })) } catch (e) { setError((e as Error).message) }
-    setBusy(false)
+    setBusy('reading'); setError(''); setDraft(null); setFound(null)
+    try {
+      const result = await api.send<Draft>('/products/preview', { url: link })
+      setDraft(result); setFound(result)
+    } catch (e) { setError((e as Error).message) }
+    setBusy('')
   }
 
-  useEffect(() => { if (user && params.get('url')) analyse(params.get('url')!) }, []) // eslint-disable-line
+  useEffect(() => {
+    const link = params.get('url')
+    if (user && link && !started.current) { started.current = true; analyse(link) }
+  }, [user]) // eslint-disable-line
 
-  if (!user) return <p><Link className="link" to="/login">Sign in</Link> to add a product.</p>
+  if (!user) return <p><Link className="link" to={`/login?next=${encodeURIComponent(`/add?${params}`)}`}>Sign in</Link> to add a product.</p>
 
   const save = async (e: FormEvent) => {
     e.preventDefault()
-    setError('')
-    const d = draft!
-    const specs = specText.split('\n').map((line) => line.split(/:(.*)/s)).filter((p) => p[0]?.trim() && p[1]?.trim())
-      .map(([name, value]) => ({ name: name.trim(), value: value.trim() }))
+    setBusy('saving'); setError('')
     try {
-      const { message, existing_id, ...body } = d
-      const res = await api.send<{ id: number }>('/products', { ...body, specs, price: d.price === '' || d.price == null ? null : Number(d.price) })
+      const res = await api.send<{ id: number }>('/products', productBody(draft!))
       go(`/product/${res.id}`)
-    } catch (err) {
-      setError((err as Error).message)
-    }
+    } catch (err) { setError((err as Error).message); setBusy('') }
   }
 
+  const exists = draft?.existing_id
+  const step = busy === 'saving' ? 3 : busy === 'reading' ? 1 : draft && !exists ? 2 : 0
+
   return (
-    <div className="mx-auto max-w-2xl space-y-5">
+    <div className="mx-auto max-w-5xl space-y-5">
       <h1>Add a product</h1>
-      <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); analyse(url) }}>
+      <Steps current={step} />
+      <form className="panel flex flex-col gap-2 sm:flex-row" onSubmit={(e) => { e.preventDefault(); analyse(url) }}>
         <input type="url" required className="field" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="Paste a product link to analyse it" aria-label="Product link" />
-        <button className="btn" disabled={busy}>{busy ? 'Reading…' : 'Analyse'}</button>
+        <button className="btn" disabled={!!busy}>Analyse</button>
       </form>
-      {!draft && <button className="link text-sm" onClick={() => show(blank)}>I do not have a link, I will type the details</button>}
+      {!draft && !busy && <button className="link text-sm" onClick={() => { setFound(null); setDraft(blank) }}>I do not have a link, I will type the details</button>}
+      {busy === 'reading' && <p className="flex items-center gap-2 text-sm" role="status"><LoaderCircle size={18} className="animate-spin text-brand" />Checking the link and looking for published product details. This can take a few seconds.</p>}
       <ErrorNote message={error} />
-      {draft?.existing_id && <p className="rounded-md bg-wash p-3 text-sm">This link is already listed. <Link className="link" to={`/product/${draft.existing_id}`}>Open the product</Link></p>}
-      {draft && !draft.existing_id && (
-        <form onSubmit={save} className="panel grid gap-4 sm:grid-cols-2">
-          {draft.message && <p className="rounded-md bg-wash p-3 text-sm sm:col-span-2">{draft.message}</p>}
-          <label className="sm:col-span-2"><span className="label">Product name</span><input className="field" required minLength={2} value={draft.name} onChange={(e) => set({ name: e.target.value })} /></label>
-          <label><span className="label">Brand</span><input className="field" value={draft.brand} onChange={(e) => set({ brand: e.target.value })} /></label>
-          <label><span className="label">Category</span><select className="field" value={draft.category} onChange={(e) => set({ category: e.target.value })}>{categories.map((c) => <option key={c}>{c}</option>)}</select></label>
-          <label><span className="label">Price ({draft.currency})</span><input className="field" type="number" min={0} step="0.01" value={draft.price ?? ''} onChange={(e) => set({ price: e.target.value })} /></label>
-          <label><span className="label">Image link</span><input className="field" value={draft.image_url} onChange={(e) => set({ image_url: e.target.value })} /></label>
-          <label className="sm:col-span-2"><span className="label">Description</span><textarea className="field" rows={3} value={draft.description} onChange={(e) => set({ description: e.target.value })} /></label>
-          <label className="sm:col-span-2"><span className="label">Specifications, one per line as Name: value</span><textarea className="field" rows={4} value={specText} onChange={(e) => setSpecText(e.target.value)} placeholder={'Ingredients: Niacinamide, Zinc\nVolume: 30 ml'} /></label>
-          {draft.variants.length > 0 && <p className="text-sm sm:col-span-2"><b>Variants found:</b> {draft.variants.join(', ')}</p>}
-          <button className="btn sm:col-span-2">Save product</button>
-        </form>
+      {exists && <p className="rounded-md bg-wash p-3 text-sm">This link is already listed. <Link className="link" to={`/product/${exists}`}>Open the product</Link></p>}
+      {draft && !exists && (
+        <>
+          {found && <Status found={found} />}
+          <div className="grid items-start gap-5 lg:grid-cols-[1fr_20rem]">
+            <form onSubmit={save} className="panel space-y-4">
+              <h2>Check and complete the details</h2>
+              <p className="text-sm text-muted">Leave anything you do not know empty.</p>
+              <ProductFields draft={draft} onChange={(patch) => setDraft((d) => ({ ...d!, ...patch }))} />
+              <button className="btn w-full" disabled={!!busy}>{busy === 'saving' ? 'Saving…' : 'Save product'}</button>
+            </form>
+            <Preview draft={draft} />
+          </div>
+        </>
       )}
     </div>
   )

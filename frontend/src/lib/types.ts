@@ -8,7 +8,7 @@ export interface Stats {
 
 export interface ProductCard {
   id: number; name: string; brand: string; category: string; price: number | null; currency: string
-  image_url: string; is_synthetic: boolean; stats: Stats; evidence: string; recent?: number
+  image_url: string; description: string; is_synthetic: boolean; stats: Stats; evidence: string; recent?: number
 }
 
 export interface Point { aspect: string; count: number; review_ids: number[] }
@@ -44,7 +44,11 @@ export interface Review {
     statements: { positive: string[]; negative: string[] }
     quality: { word_count: number; detail: string; aspects_covered: number; rating_matches_text: boolean }
   }
-  flags?: string[]; reports?: string[]
+  received_at: string; flags?: string[]; reports?: string[]; product_image?: string; product_category?: string; moderator_note?: string
+  product?: { id: number; name: string; category: string; image_url: string }
 }
 
-export interface User { id: number; name: string; email: string; role: 'admin' | 'customer'; categories?: string[]; notifications?: { id: number; message: string }[] }
+export interface User {
+  id: number; name: string; email: string; role: 'admin' | 'customer'; avatar_url: string; created_at: string
+  categories?: string[]; saved_ids?: number[]; notifications?: { id: number; message: string; read: boolean; at: string }[]
+}

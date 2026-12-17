@@ -1,5 +1,4 @@
 """Browsing, writing, editing, reporting and marking reviews helpful."""
-import secrets
 from datetime import date
 
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
@@ -7,17 +6,17 @@ from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from ..ai.text import fingerprint
-from ..config import get_settings
 from ..database import get_db
-from ..models import HelpfulVote, Product, Review, ReviewImage, ReviewReport, ReviewSentiment, User
+from ..models import (HelpfulVote, ModerationHistory, Product, Review, ReviewImage, ReviewReport,
+                      ReviewSentiment, User)
 from ..schemas import ReportIn, ReviewIn
 from ..security import audit, current_user, optional_user
 from ..services.analysis import analyse
+from ..services.images import save_image
 from .common import review_out
 from .products import get_product
 
 router = APIRouter(prefix="/api", tags=["reviews"])
-IMAGE_TYPES = {b"\xff\xd8\xff": "jpg", b"\x89PNG": "png", b"RIFF": "webp"}
 
 
 @router.get("/products/{product_id}/reviews")
@@ -117,14 +116,7 @@ async def add_image(review_id: int, file: UploadFile = File(...), user: User = D
     review = own_review(db, review_id, user)
     if len(review.images) >= 3:
         raise HTTPException(409, "A review can have up to three photos.")
-    data = await file.read(3_000_001)
-    kind = next((ext for magic, ext in IMAGE_TYPES.items() if data.startswith(magic)), None)
-    if not kind or len(data) > 3_000_000:
-        raise HTTPException(422, "Upload a JPG, PNG or WebP photo under 3 MB.")
-    folder = get_settings().upload_dir
-    folder.mkdir(exist_ok=True)
-    name = f"{secrets.token_hex(16)}.{kind}"
-    (folder / name).write_bytes(data)
+    name = await save_image(file, 3)
     review.images.append(ReviewImage(filename=name))
     review.status = "pending"
     db.commit()
@@ -158,8 +150,27 @@ def report(review_id: int, body: ReportIn, user: User = Depends(current_user), d
     return {"message": "Thanks. A moderator will look at it."}
 
 
+def with_owner_details(db: Session, review: Review, user: User) -> dict:
+    """What the author sees: the product, and why a review was turned down."""
+    product = db.get(Product, review.product_id)
+    out = review_out(review, user, product.name)
+    out["product"] = {"id": product.id, "name": product.name, "category": product.category,
+                      "image_url": product.image_url}
+    out["moderator_note"] = ""
+    if review.status == "rejected":
+        out["moderator_note"] = db.scalar(select(ModerationHistory.reason).where(
+            ModerationHistory.review_id == review.id, ModerationHistory.to_status == "rejected")
+            .order_by(ModerationHistory.id.desc()).limit(1)) or ""
+    return out
+
+
 @router.get("/me/reviews")
 def mine(user: User = Depends(current_user), db: Session = Depends(get_db)):
     reviews = db.scalars(select(Review).where(Review.user_id == user.id).order_by(Review.id.desc())).all()
-    names = {p.id: p.name for p in db.scalars(select(Product)).all()}
-    return [review_out(r, user, names.get(r.product_id)) for r in reviews]
+    return [with_owner_details(db, r, user) for r in reviews]
+
+
+@router.get("/products/{product_id}/my-review")
+def my_review(product_id: int, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    review = db.scalar(select(Review).where(Review.product_id == product_id, Review.user_id == user.id))
+    return with_owner_details(db, review, user) if review else None

@@ -137,4 +137,5 @@ def product_rows(db: Session, public: bool = True) -> list[dict]:
 def card(p: Product) -> dict:
     return {"id": p.id, "name": p.name, "brand": p.brand.name if p.brand else "", "category": p.category,
             "price": p.price, "currency": p.currency, "image_url": p.image_url,
+            "description": p.description[:160],
             "is_synthetic": p.is_synthetic, "views": p.view_count, "created_at": p.created_at}

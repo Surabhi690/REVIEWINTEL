@@ -25,6 +25,22 @@ class Preferences(BaseModel):
     categories: list[str] = Field(default_factory=list, max_length=9)
 
 
+class ProfileIn(BaseModel):
+    name: str = Field(min_length=2, max_length=120)
+
+    @field_validator("name")
+    @classmethod
+    def not_blank(cls, v):
+        if len(v.strip()) < 2:
+            raise ValueError("Enter your name")
+        return v.strip()
+
+
+class PasswordIn(BaseModel):
+    current_password: str = Field(max_length=72)
+    new_password: str = Field(min_length=8, max_length=72)
+
+
 class UrlIn(BaseModel):
     url: str = Field(min_length=8, max_length=1000)
 
@@ -73,6 +89,13 @@ class ReviewIn(BaseModel):
     performance_rating: Stars = Field(default=None, ge=1, le=5)
     purchased: bool = False
     experienced_on: date | None = None
+
+    @field_validator("body")
+    @classmethod
+    def real_text(cls, v):
+        if len(v.strip()) < 15:
+            raise ValueError("Write at least 15 characters about your experience")
+        return v.strip()
 
 
 class ReportIn(BaseModel):

@@ -1,9 +1,10 @@
 import { motion } from 'framer-motion'
-import { Star } from 'lucide-react'
-import type { ReactNode } from 'react'
-import { Link } from 'react-router-dom'
+import { Backpack, Coffee, Droplets, Headphones, Heart, HeartPulse, Lamp, Package, Shirt, Sparkles, Star, type LucideIcon } from 'lucide-react'
+import { useState, type ReactNode } from 'react'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
+import { useAuth } from '../lib/auth'
 import { money } from '../lib/format'
-import type { Label, ProductCard, Stats } from '../lib/types'
+import type { Label, ProductCard as ProductCardData, Stats } from '../lib/types'
 
 export const LABELS: Label[] = ['positive', 'mixed', 'neutral', 'negative']
 export const COLOR: Record<Label, string> = { positive: '#14795a', mixed: '#d09413', neutral: '#a3abba', negative: '#c03f2b' }
@@ -76,29 +77,104 @@ export function Stat({ label, value, note, to }: { label: string; value: ReactNo
   return to ? <Link to={to}>{body}</Link> : body
 }
 
-export function Thumb({ product, size = 64 }: { product: { name: string; image_url: string }; size?: number }) {
-  return product.image_url ? (
-    <img src={product.image_url} alt="" referrerPolicy="no-referrer" style={{ width: size, height: size }} className="shrink-0 rounded-md border border-line object-contain" />
+export const CATEGORY: Record<string, { icon: LucideIcon; tint: string }> = {
+  'Beauty and Skincare': { icon: Sparkles, tint: '#fbeef0' },
+  'Fashion and Clothing': { icon: Shirt, tint: '#f3eefb' },
+  Electronics: { icon: Headphones, tint: '#eaeefc' },
+  'Home and Lifestyle': { icon: Lamp, tint: '#fbf3e2' },
+  'Food and Beverages': { icon: Coffee, tint: '#f6ede5' },
+  'Health and Wellness': { icon: HeartPulse, tint: '#e8f5ef' },
+  'Personal Care': { icon: Droplets, tint: '#e6f4f7' },
+  Accessories: { icon: Backpack, tint: '#eef1e6' },
+  Other: { icon: Package, tint: '#f1f3f7' },
+}
+
+interface Pictured { name: string; image_url: string; category?: string }
+
+/** The product photo, or a category picture when there is none or it fails to load. */
+export function ProductImage({ product, className = '', iconSize = 28 }: { product: Pictured; className?: string; iconSize?: number }) {
+  const [failed, setFailed] = useState('')
+  const { icon: Icon, tint } = CATEGORY[product.category ?? 'Other'] ?? CATEGORY.Other
+  return product.image_url && failed !== product.image_url ? (
+    <img src={product.image_url} alt={product.name} referrerPolicy="no-referrer" onError={() => setFailed(product.image_url)} className={`bg-white object-contain ${className}`} />
   ) : (
-    <div aria-hidden style={{ width: size, height: size, fontSize: size / 2.4 }} className="grid shrink-0 place-items-center rounded-md bg-wash font-display font-bold text-brand">
-      {product.name.charAt(0)}
+    <div aria-hidden style={{ background: tint }} className={`grid place-items-center text-ink/55 ${className}`}>
+      <Icon size={iconSize} strokeWidth={1.4} />
     </div>
   )
 }
 
-export function ProductRow({ product }: { product: ProductCard }) {
-  const s = product.stats
-  return (
-    <Link to={`/product/${product.id}`} className="flex gap-3 border-b border-line py-3 hover:bg-wash">
-      <Thumb product={product} />
-      <div className="min-w-0 flex-1">
-        <p className="truncate font-semibold">{product.name}</p>
-        <p className="text-sm text-muted">{product.brand || 'Brand unknown'}, {money(product.price, product.currency)}</p>
-        <div className="mt-1.5 flex items-center gap-3">
-          <div className="w-28"><SentimentBar stats={s} legend={false} /></div>
-          <span className="text-sm text-muted">{s.positive} of {s.total} positive</span>
-        </div>
-      </div>
-    </Link>
+export const Thumb = ({ product, size = 64 }: { product: Pictured; size?: number }) => (
+  <div style={{ width: size, height: size }} className="shrink-0 overflow-hidden rounded-md">
+    <ProductImage product={product} className="h-full w-full" iconSize={size * 0.45} />
+  </div>
+)
+
+const STATUS: Record<string, [string, string]> = {
+  pending: ['Pending', 'bg-mix/15 border-mix/50'],
+  approved: ['Approved', 'bg-pos/10 border-pos/40'],
+  rejected: ['Rejected', 'bg-neg/10 border-neg/40'],
+  flagged: ['Under inspection', 'bg-neg/5 border-neg/60 border-dashed'],
+}
+
+export const StatusBadge = ({ status }: { status: string }) => (
+  <span className={`inline-block rounded-full border px-2.5 py-0.5 text-xs font-semibold ${STATUS[status]?.[1] ?? ''}`}>{STATUS[status]?.[0] ?? status}</span>
+)
+
+export function Avatar({ person, size = 36 }: { person: { name: string; avatar_url?: string }; size?: number }) {
+  const initials = person.name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join('')
+  return person.avatar_url ? (
+    <img src={person.avatar_url} alt="" style={{ width: size, height: size }} className="shrink-0 rounded-full object-cover" />
+  ) : (
+    <span aria-hidden style={{ width: size, height: size, fontSize: size * 0.38 }} className="grid shrink-0 place-items-center rounded-full bg-brand font-semibold text-white">{initials}</span>
   )
 }
+
+export function SaveButton({ id, withText = false }: { id: number; withText?: boolean }) {
+  const { user, toggleSaved } = useAuth()
+  const go = useNavigate()
+  const { pathname } = useLocation()
+  const [busy, setBusy] = useState(false)
+  if (user?.role === 'admin') return null
+  const saved = !!user?.saved_ids?.includes(id)
+  const click = async () => {
+    if (!user) return go(`/login?next=${encodeURIComponent(pathname)}`)
+    setBusy(true)
+    await toggleSaved(id).finally(() => setBusy(false))
+  }
+  return (
+    <button type="button" onClick={click} disabled={busy} aria-pressed={saved} aria-label={saved ? 'Remove from saved products' : 'Save product'}
+      className={withText ? 'btn-plain' : 'grid h-9 w-9 cursor-pointer place-items-center rounded-full border border-line bg-white hover:border-ink'}>
+      <Heart size={16} className={saved ? 'fill-neg text-neg' : ''} />{withText && (saved ? 'Saved' : 'Save')}
+    </button>
+  )
+}
+
+export function ProductCard({ product }: { product: ProductCardData }) {
+  const s = product.stats
+  return (
+    <article className="flex flex-col overflow-hidden rounded-xl border border-line bg-white transition-shadow hover:shadow-lg">
+      <div className="relative">
+        <Link to={`/product/${product.id}`} tabIndex={-1} aria-hidden><ProductImage product={product} className="h-40 w-full" iconSize={52} /></Link>
+        <div className="absolute right-2 top-2"><SaveButton id={product.id} /></div>
+        {product.is_synthetic && <div className="absolute bottom-2 left-2"><SampleTag /></div>}
+      </div>
+      <div className="flex flex-1 flex-col gap-2 p-4">
+        <p className="text-sm text-muted">{product.brand || 'Brand unknown'}</p>
+        <h3 className="line-clamp-2 min-h-[2.6em] leading-snug"><Link to={`/product/${product.id}`} className="hover:text-brand">{product.name}</Link></h3>
+        <p className="font-display text-xl font-bold">{money(product.price, product.currency)}</p>
+        <p className="flex flex-wrap items-center gap-x-2 text-sm">
+          <Stars value={s.average_rating ? Math.round(s.average_rating) : null} />
+          {s.average_rating && <b>{s.average_rating}</b>}<span className="text-muted">{s.total} {s.total === 1 ? 'review' : 'reviews'}</span>
+        </p>
+        <SentimentBar stats={s} legend={false} />
+        <p className="text-sm text-muted">{s.total ? <><b className="text-pos">{s.percent.positive}% positive</b> ({s.positive} of {s.total})</> : 'No sentiment yet'}</p>
+        <Link to={`/product/${product.id}`} className="btn mt-auto">View product</Link>
+      </div>
+    </article>
+  )
+}
+
+export const ProductGrid = ({ items }: { items: ProductCardData[] }) => (
+  <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">{items.map((p) => <ProductCard key={p.id} product={p} />)}</div>
+)

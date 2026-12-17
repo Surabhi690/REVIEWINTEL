@@ -1,8 +1,9 @@
 import { useState, type FormEvent } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import ReviewCard from '../../components/ReviewCard'
-import { Empty, ErrorNote, Loading, title } from '../../components/ui'
+import { Empty, ErrorNote, Loading, Thumb, title } from '../../components/ui'
 import { api, useData } from '../../lib/api'
+import { dayTime } from '../../lib/format'
 import type { ProductCard, Review } from '../../lib/types'
 
 function Actions({ review, done }: { review: Review; done: () => void }) {
@@ -14,18 +15,18 @@ function Actions({ review, done }: { review: Review; done: () => void }) {
     try { await api.send(`/admin/reviews/${review.id}/${path}`, body); done() } catch (e) { setError((e as Error).message) }
   }
   return (
-    <div className="space-y-2 py-2">
+    <div className="space-y-2 border-t border-line py-3">
       {!!review.flags?.length && <p className="text-sm"><b>Why to look:</b> {review.flags.join('. ')}. This is not proof the review is fake.</p>}
       {!!review.reports?.length && <p className="text-sm text-neg"><b>Reported:</b> {review.reports.join('; ')}</p>}
       <div className="flex flex-wrap gap-2">
-        <input className="field !w-72" placeholder="Reason (needed to reject or flag)" aria-label="Moderation reason" value={reason} onChange={(e) => setReason(e.target.value)} />
+        <input className="field !w-80" placeholder="Reason (the reviewer sees it if rejected)" aria-label="Moderation reason" value={reason} onChange={(e) => setReason(e.target.value)} />
         {([['approved', 'Approve'], ['rejected', 'Reject'], ['flagged', 'Flag for inspection'], ['pending', 'Set pending']] as const)
-          .filter(([s]) => s !== review.status).map(([status, label]) => <button key={status} className="btn-plain" onClick={() => run('moderate', { status, reason })}>{label}</button>)}
+          .filter(([s]) => s !== review.status).map(([status, label]) => <button key={status} className={status === 'approved' ? 'btn !bg-pos' : status === 'rejected' ? 'btn-plain !border-neg !text-neg' : 'btn-plain'} onClick={() => run('moderate', { status, reason })}>{label}</button>)}
         {review.verification === 'claimed' && !review.is_synthetic && <button className="btn-plain" onClick={() => run('verify')}>Mark purchase verified</button>}
         <button className="link text-sm" onClick={async () => setLog(await api.get(`/admin/reviews/${review.id}/history`))}>History</button>
       </div>
       <ErrorNote message={error} />
-      {log && <ul className="text-sm text-muted">{log.length === 0 && <li>No moderation actions yet.</li>}{log.map((h) => <li key={h.at}>{h.at.slice(0, 16).replace('T', ' ')} {h.by}: {h.from} to {h.to}. {h.reason}</li>)}</ul>}
+      {log && <ul className="text-sm text-muted">{log.length === 0 && <li>No moderation actions yet.</li>}{log.map((h) => <li key={h.at}>{dayTime(h.at)} {h.by}: {h.from} to {h.to}. {h.reason}</li>)}</ul>}
     </div>
   )
 }
@@ -36,6 +37,13 @@ export function Moderation() {
   const page = +(params.get('page') ?? 1)
   const { data, error } = useData<{ total: number; items: Review[] }>(`/admin/reviews?${params}&v=${version}`)
   const products = useData<ProductCard[]>('/admin/products').data ?? []
+  const counts = useData<{ statuses: Record<string, number>; reported: number }>(`/admin/attention?v=${version}`).data
+  const queues: [string, Record<string, string>, number | undefined][] = [
+    ['Pending queue', { status: 'pending' }, counts?.statuses.pending], ['Reported', { queue: 'reported' }, counts?.reported],
+    ['Flagged', { status: 'flagged' }, counts?.statuses.flagged], ['All reviews', {}, undefined],
+  ]
+  const current = params.get('queue') === 'reported' ? 'Reported' : params.get('status') === 'pending' ? 'Pending queue'
+    : params.get('status') === 'flagged' ? 'Flagged' : !params.get('status') && !params.get('queue') ? 'All reviews' : ''
   const set = (key: string, value: string) => {
     const next = new URLSearchParams(params)
     if (value) next.set(key, value)
@@ -52,6 +60,14 @@ export function Moderation() {
   return (
     <div className="space-y-4">
       <h1>Reviews and moderation</h1>
+      <div className="flex flex-wrap gap-1 border-b border-line">
+        {queues.map(([name, query, n]) => (
+          <button key={name} onClick={() => setParams(query)} aria-pressed={current === name}
+            className={`cursor-pointer border-b-2 px-3 py-2 text-sm font-semibold ${current === name ? 'border-brand text-brand' : 'border-transparent text-muted'}`}>
+            {name}{n !== undefined && <span className="ml-1.5 rounded-full bg-white px-1.5">{n}</span>}
+          </button>
+        ))}
+      </div>
       <div className="flex flex-wrap gap-2">
         {select('queue', 'All reviews', [['reported', 'Reported'], ['duplicates', 'Potential duplicates'], ['suspicious', 'Suspicious patterns']])}
         {select('status', 'Any status', same(['pending', 'approved', 'rejected', 'flagged']))}
@@ -67,7 +83,8 @@ export function Moderation() {
           {data.items.length === 0 && <Empty>Nothing in this view.</Empty>}
           {data.items.map((r) => (
             <div key={`${r.id}-${version}`} className="panel !py-1">
-              <ReviewCard review={{ ...r, mine: false }} showProduct />
+              <div className="flex items-center gap-3 pt-3"><Thumb product={{ name: r.product_name!, image_url: r.product_image ?? '', category: r.product_category }} size={40} /><p className="font-semibold">{r.product_name}</p></div>
+              <ReviewCard review={{ ...r, mine: false }} />
               <Actions review={r} done={() => setVersion((v) => v + 1)} />
             </div>
           ))}
@@ -135,7 +152,7 @@ export function Reports() {
       </section>
       <section className="panel overflow-x-auto">
         <h3 className="mb-2">Audit log</h3>
-        <table><tbody>{log.data?.map((a, i) => <tr key={i}><td>{a.at.slice(0, 16).replace('T', ' ')}</td><td>{a.by}</td><td>{a.action}</td><td>{a.detail}</td></tr>)}</tbody></table>
+        <table><tbody>{log.data?.map((a, i) => <tr key={i}><td>{dayTime(a.at)}</td><td>{a.by}</td><td>{a.action}</td><td>{a.detail}</td></tr>)}</tbody></table>
       </section>
     </div>
   )

@@ -21,3 +21,12 @@ export const month = (period: string) => {
   const [y, m, d] = period.split('-').map(Number)
   return new Date(y, m - 1, d || 1).toLocaleDateString('en-IN', d ? { day: 'numeric', month: 'short' } : { month: 'short', year: '2-digit' })
 }
+
+/** The server stores UTC without a zone suffix. */
+const parse = (value: string) => new Date(/Z|[+-]\d\d:\d\d$/.test(value) ? value : `${value}Z`)
+export const day = (value: string) => parse(value).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })
+export const dayTime = (value: string) => parse(value).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })
+
+/** Today in the visitor's own time zone, as yyyy-mm-dd. */
+export const localDate = (d = new Date()) =>
+  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
