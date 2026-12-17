@@ -1,0 +1,10 @@
+node_modules/
+dist/
+.venv/
+__pycache__/
+.pytest_cache/
+*.db
+.env
+.secret_key
+backend/uploads/
+.DS_Store

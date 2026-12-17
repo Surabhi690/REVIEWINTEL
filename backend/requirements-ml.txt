@@ -1,0 +1,4 @@
+# Optional transformer sentiment model. Large download.
+# After installing, set SENTIMENT_BACKEND=transformer in .env
+transformers>=4.44
+torch>=2.6

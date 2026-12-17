@@ -1,0 +1,5 @@
+name,brand,body,rating,date,author,source,is_synthetic
+Niacinamide 10% Face Serum,Varnika,The texture is light and hydrating but the pump stopped working in the second week.,3,2026-11-20,Sample row 1,Sample dataset,true
+Pulse Buds 2 Wireless Earbuds,Northwave,Sound is crisp and the case is small enough for any pocket.,5,2026-12-02,Sample row 2,Sample dataset,true
+Slow Roast Filter Coffee,Kaveri Hills,"Great flavour, although the pouch arrived torn at one corner.",4,,Sample row 3,Sample dataset,true
+Pulse Buds,Northwave,This row is skipped because the product name is not an exact match.,4,2026-12-01,Sample row 4,Sample dataset,true
