@@ -187,16 +187,23 @@ def main(reset: bool = False) -> None:
 
         # A copied review, so the moderation queue has a duplicate to look at.
         first = db.scalar(select(Review).order_by(Review.id))
-        product = db.get(Product, first.product_id)
-        copy = Review(product_id=product.id, author_name="Sample shopper 007", rating=first.rating,
-                      body=first.body + " Loved it", original_date=today, status="flagged", is_synthetic=True,
-                      fingerprint=fingerprint(first.body + " Loved it"))
-        db.add(copy)
-        db.flush()
-        analyse(db, copy, product)
+        copied_review = False
+        if first is not None:
+            product = db.get(Product, first.product_id)
+            if product is not None:
+                copied_body = first.body + " Loved it"
+                copy = Review(product_id=product.id, author_name="Sample shopper 007", rating=first.rating,
+                              body=copied_body, original_date=today, status="flagged", is_synthetic=True,
+                              fingerprint=fingerprint(copied_body))
+                db.add(copy)
+                db.flush()
+                analyse(db, copy, product)
+                copied_review = True
+
         db.commit()
         insights = regenerate(db)
-        print(f"Added {len(PRODUCTS)} products, {total + 1} sample reviews and {insights} insights.")
+        review_count = total + int(copied_review)
+        print(f"Added {len(PRODUCTS)} products, {review_count} sample reviews and {insights} insights.")
 
 
 if __name__ == "__main__":
