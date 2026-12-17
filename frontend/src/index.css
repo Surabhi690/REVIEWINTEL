@@ -1,0 +1,37 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Public Sans Variable", system-ui, sans-serif;
+  --font-display: "Bricolage Grotesque Variable", system-ui, sans-serif;
+  --color-ink: #14213d;
+  --color-muted: #5b6579;
+  --color-line: #dbe0e9;
+  --color-wash: #f1f3f7;
+  --color-brand: #2540c9;
+  --color-pos: #14795a;
+  --color-neg: #c03f2b;
+  --color-neu: #a3abba;
+  --color-mix: #d09413;
+}
+
+body { color: var(--color-ink); background: #fff; font-family: var(--font-sans); }
+h1, h2, h3 { font-family: var(--font-display); letter-spacing: -0.015em; }
+h1 { font-size: clamp(1.9rem, 4vw, 2.6rem); line-height: 1.08; font-weight: 700; }
+h2 { font-size: 1.35rem; font-weight: 650; }
+h3 { font-size: 1.05rem; font-weight: 650; }
+:focus-visible { outline: 3px solid var(--color-brand); outline-offset: 2px; }
+
+@layer components {
+  .field { @apply w-full rounded-md border border-line bg-white px-3 py-2 text-sm text-ink; }
+  .btn { @apply inline-flex items-center justify-center gap-2 rounded-md bg-brand px-4 py-2 text-sm font-semibold text-white hover:bg-ink disabled:opacity-50 cursor-pointer; }
+  .btn-plain { @apply inline-flex items-center justify-center gap-2 rounded-md border border-line bg-white px-3 py-1.5 text-sm font-medium text-ink hover:border-ink disabled:opacity-50 cursor-pointer; }
+  .panel { @apply rounded-lg border border-line bg-white p-5; }
+  .label { @apply mb-1 block text-sm font-medium; }
+  .link { @apply text-brand underline underline-offset-2 cursor-pointer; }
+}
+
+table { width: 100%; font-size: 0.875rem; }
+th { text-align: left; font-weight: 600; color: var(--color-muted); padding: 0.5rem 0.75rem; border-bottom: 1px solid var(--color-line); white-space: nowrap; }
+td { padding: 0.6rem 0.75rem; border-bottom: 1px solid var(--color-line); vertical-align: top; }
+
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
