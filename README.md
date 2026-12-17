@@ -16,14 +16,14 @@ python run.py
 
 The first run installs packages and fills the database with demo data, so it takes a few minutes. Then open http://localhost:5173. In VS Code, `Ctrl+Shift+B` does the same thing.
 
-Demo logins are set in `backend/.env.example`:
+Demo logins (to change them, copy `backend/.env.example` to `backend/.env` and edit it):
 
 | Role     | Email                           | Password              |
 |----------|---------------------------------|-----------------------|
 | Admin    | admin@reviewintel.example       | change-me-admin-123   |
 | Customer | customer@reviewintel.example    | change-me-user-123    |
 
-These are for running on your own machine. Change them in `backend/.env` before the first run if anyone else can reach the app.
+These are for running on your own machine. If anyone else can reach the app, change them before the first run. The accounts are created once, so editing the file later does not change an existing password.
 
 To start the two servers by hand:
 
@@ -46,9 +46,9 @@ API docs are at http://127.0.0.1:8000/docs.
 
 ## About the data
 
-All products, brands and reviews that come with the project are invented. They are tagged "Sample data" in the interface and are never marked as verified purchases. A few patterns are planted on purpose (packaging complaints rising on the serum, for example) so the trend screens have something to show.
+All products, brands and reviews that come with the project are invented. Product cards and reviews are tagged "Synthetic sample" in the interface, CSV and PDF exports mark or count them, and they are never marked as verified purchases. A few patterns are planted on purpose (packaging complaints rising on the serum, for example) so the trend screens have something to show.
 
-`python seed.py --reset` wipes the database and loads the demo data again.
+`python seed.py --reset` (from `backend`) wipes the database, including accounts and anything you added, and loads the demo data again.
 
 ## Updating an older copy
 
@@ -74,11 +74,11 @@ The default scorer is VADER with some extra product words (`backend/app/ai/senti
 
 Aspects such as packaging, battery or fit are found by keyword, and the list depends on the product category. The same specs that describe a product (ingredients, battery and so on) are matched against review text.
 
-Verdicts and insights are worked out from counts, and each point links to the reviews behind it. With fewer than five reviews the app says there isn't enough evidence. Near-duplicates are found with TF-IDF on character n-grams, complaint topics with NMF. Flagged reviews go to a person to check; nothing is called fake automatically.
+Verdicts and insights are worked out from counts, and each point links to the reviews behind it. With fewer than five reviews the app says there isn't enough evidence. Admin insights are a saved snapshot: after moderating or importing reviews, press "Regenerate insights" to bring them up to date. Charts and verdicts update on their own. Near-duplicates are found with TF-IDF on character n-grams, complaint topics with NMF. Flagged reviews go to a person to check; nothing is called fake automatically.
 
 ### Optional extras
 
-A transformer model for sentiment:
+A transformer model for sentiment (from `backend`, with the virtual environment active, which `run.py` creates at `backend/.venv`):
 
 ```bash
 pip install -r requirements-ml.txt
@@ -86,9 +86,9 @@ pip install -r requirements-ml.txt
 SENTIMENT_BACKEND=transformer
 ```
 
-Run `python seed.py --reset` afterwards so old reviews are scored again.
+The model is downloaded from huggingface.co the first time the app starts, and the app will not start if it cannot be loaded. New and edited reviews use it; existing ones keep their earlier scores. `python seed.py --reset` rescores the demo data but deletes everything you added.
 
-Written summaries and answers from a language model: set `LLM_API_KEY`, `LLM_MODEL` and, if needed, `LLM_BASE_URL` in `backend/.env`. Any OpenAI-compatible API should work. An answer is thrown away if it cites a review it wasn't given.
+Written summaries and answers from a language model: set `LLM_API_KEY`, `LLM_MODEL` and, if needed, `LLM_BASE_URL` in `backend/.env`. Any OpenAI-compatible API should work. An answer is thrown away if it cites no review, or one it wasn't given, and the computed text is shown instead. Review text is sent to whichever provider you configure.
 
 PostgreSQL: run `docker compose up -d` and uncomment `DATABASE_URL` in `backend/.env`. Migrations run when the app starts.
 
@@ -101,7 +101,8 @@ For other sites it checks `robots.txt`, then reads the product data the page pub
 ## Limitations
 
 - The default scorer misses sarcasm ("great, another charger that died"), implied complaints ("I expected it to last longer") and Hindi or mixed-language reviews. Test it on real reviews before trusting the percentages.
-- The transformer and language model options are wired in but have only been tested with stand-ins, not the real services.
+- The transformer and language model options have not been tested with a real model or a real service. The transformer code was run with the `transformers` library on a tiny untrained model, and the language model code against faked replies.
+- Link reading checks that an address is public before requesting it, but does not defend against DNS rebinding. Do not expose this on a network with private services without adding that.
 - Aspect detection is a keyword list, so unusual wording gets missed.
 - The question box matches on words (TF-IDF), not meaning.
 - Login throttling is kept in memory and resets when the server restarts.

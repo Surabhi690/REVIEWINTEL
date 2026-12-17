@@ -87,6 +87,7 @@ def attention(db: Session = Depends(get_db)):
     return {
         "statuses": {s: statuses.get(s, 0) for s in ("pending", "approved", "rejected", "flagged")},
         "reported": reported, "high_insights": high,
+        "synthetic": db.scalar(select(func.count()).select_from(Review).where(Review.is_synthetic)),
         "activity": [{"name": name, "avatar_url": f"/uploads/{avatar}" if avatar else "",
                       "text": ACTIVITY.get(a.action, a.action), "at": a.created_at} for a, name, avatar in rows],
     }

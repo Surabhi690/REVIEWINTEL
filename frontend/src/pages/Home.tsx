@@ -38,7 +38,7 @@ function Featured({ id }: { id: number }) {
     <Link to={`/product/${id}`} className="block rounded-2xl border border-line bg-white p-6 shadow-xl transition-shadow hover:shadow-2xl">
       <div className="mb-4 flex items-center gap-3">
         <Thumb product={data} size={56} />
-        <div><p className="text-sm text-muted">Most reviewed right now</p><h3>{data.name}</h3></div>
+        <div><p className="text-sm text-muted">Most reviewed right now</p><h3>{data.name}</h3>{data.is_synthetic && <SampleTag />}</div>
       </div>
       <TickStrip ticks={data.ticks} height={26} />
       <p className="mt-2 text-sm text-muted">One mark for each of {data.stats.total} reviews, oldest first.</p>
@@ -85,7 +85,7 @@ export default function Home() {
               </div>
             </form>
             <p className="text-sm text-muted">{data.totals.products} products and {data.totals.reviews} approved reviews.
-              {data.totals.sample > 0 && ` ${data.totals.sample} of the reviews are sample data for demonstration.`}</p>
+              {data.totals.sample > 0 && ` ${data.totals.sample} of the reviews are synthetic sample data, made up for demonstration.`}</p>
           </div>
           {data.most_reviewed[0]?.stats.total > 0 && <Featured id={data.most_reviewed[0].id} />}
         </div>
@@ -109,7 +109,7 @@ export default function Home() {
       <Section title="Trending this month" note="Most reviewed in the last 30 days" to="/explore"><ProductGrid items={data.trending} /></Section>
 
       {data.highlights.length > 0 && (
-        <Section title="What customers are saying" note="The most frequent praise and complaints across products">
+        <Section title="What customers are saying" note={`The most frequent praise and complaints across products${data.totals.sample > 0 ? ', counted from reviews that include synthetic sample data' : ''}`}>
           <div className="grid gap-4 md:grid-cols-2">
             {(['positive', 'negative'] as const).map((kind) => (
               <div key={kind} className="panel">

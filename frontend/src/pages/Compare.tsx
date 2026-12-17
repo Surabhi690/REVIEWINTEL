@@ -2,7 +2,7 @@ import { Check, Plus, X } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { Trend } from '../components/charts'
-import { Loading, SentimentBar, Stars, Thumb } from '../components/ui'
+import { Loading, SampleTag, SentimentBar, Stars, Thumb } from '../components/ui'
 import { useData } from '../lib/api'
 import { money } from '../lib/format'
 import type { Bucket, Point, ProductCard } from '../lib/types'
@@ -55,7 +55,7 @@ function Results({ ids }: { ids: string[] }) {
               <th className="sticky left-0 w-24 bg-white sm:w-36" />
               {items.map((i) => (
                 <th key={i.id} className="!whitespace-normal !text-ink">
-                  <Link to={`/product/${i.id}`} className="flex flex-col items-start gap-2 hover:text-brand"><Thumb product={i} size={72} /><span>{i.name}</span></Link>
+                  <Link to={`/product/${i.id}`} className="flex flex-col items-start gap-2 hover:text-brand"><Thumb product={i} size={72} /><span>{i.name}</span>{i.is_synthetic && <SampleTag />}</Link>
                 </th>
               ))}
             </tr>

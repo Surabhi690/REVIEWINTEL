@@ -2,12 +2,14 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
+from .ai import sentiment
 from .config import get_settings
 from .database import init_db
 from .routers import admin, auth, products, profile, reviews
 
 settings = get_settings()
 init_db()
+sentiment.check_backend()
 settings.upload_dir.mkdir(exist_ok=True)
 
 app = FastAPI(title="REVIEWINTEL API", version="1.0.0")

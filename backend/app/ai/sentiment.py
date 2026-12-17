@@ -52,6 +52,12 @@ def _pipeline():
     return pipeline("sentiment-analysis", model=get_settings().transformer_model, top_k=None)
 
 
+def check_backend() -> None:
+    """Load the optional model at startup, so a bad setup shows up before anyone submits a review."""
+    if get_settings().sentiment_backend == "transformer":
+        _pipeline()
+
+
 def clauses(text: str) -> list[str]:
     return [c.strip(" ,.") for c in CLAUSE_SPLIT.split(text) if len(c.strip(" ,.")) > 2]
 
@@ -59,7 +65,9 @@ def clauses(text: str) -> list[str]:
 def score_clause(text: str) -> tuple[float, float | None]:
     """Return (score from -1 to 1, model probability or None)."""
     if get_settings().sentiment_backend == "transformer":
-        probs = {r["label"].lower(): r["score"] for r in _pipeline()([text[:1500]])[0]}
+        # Without a limit, a long clause overruns the model's 512 tokens and raises.
+        result = _pipeline()([text[:1500]], truncation=True, max_length=512)[0]
+        probs = {r["label"].lower(): r["score"] for r in result}
         positive = probs.get("positive", probs.get("label_2", 0))
         negative = probs.get("negative", probs.get("label_0", 0))
         return positive - negative, max(probs.values())

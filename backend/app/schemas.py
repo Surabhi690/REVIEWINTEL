@@ -1,7 +1,7 @@
 from datetime import date
-from typing import Literal
+from typing import Annotated, Literal
 
-from pydantic import BaseModel, EmailStr, Field, field_validator
+from pydantic import BaseModel, EmailStr, Field, StringConstraints, field_validator
 
 CATEGORIES = [
     "Beauty and Skincare", "Fashion and Clothing", "Electronics", "Home and Lifestyle",
@@ -10,8 +10,13 @@ CATEGORIES = [
 Stars = int | None
 
 
+def trimmed(low: int, high: int):
+    """A required text field where spaces alone do not count."""
+    return Annotated[str, StringConstraints(strip_whitespace=True, min_length=low, max_length=high)]
+
+
 class Register(BaseModel):
-    name: str = Field(min_length=2, max_length=120)
+    name: trimmed(2, 120)
     email: EmailStr
     password: str = Field(min_length=8, max_length=72)
 
@@ -51,7 +56,7 @@ class SpecIn(BaseModel):
 
 
 class ProductIn(BaseModel):
-    name: str = Field(min_length=2, max_length=300)
+    name: trimmed(2, 300)
     brand: str = Field(default="", max_length=120)
     category: str
     description: str = Field(default="", max_length=5000)
@@ -99,7 +104,7 @@ class ReviewIn(BaseModel):
 
 
 class ReportIn(BaseModel):
-    reason: str = Field(min_length=5, max_length=500)
+    reason: trimmed(5, 500)
 
 
 class Question(BaseModel):

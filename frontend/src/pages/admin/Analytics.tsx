@@ -68,7 +68,7 @@ export function Overview() {
   return (
     <div className="space-y-4">
       <h1>Overview</h1>
-      {s.sample > 0 && <p className="text-sm text-muted">{s.sample} of {s.total} reviews are sample data.</p>}
+      {s.sample > 0 && <p className="text-sm text-muted">{s.sample} of {s.total} reviews are synthetic sample data.</p>}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Stat label="Reviews received" value={s.total} to="/admin/reviews" />
         <Stat label="Products" value={data.products} to="/admin/products" />

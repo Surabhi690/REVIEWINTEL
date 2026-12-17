@@ -80,7 +80,7 @@ def product_verdict(product: Product, reviews: list[Review], limits: dict, today
 
     consider = [f"{a['negative']} reviewers raised problems with {a['aspect'].lower()}." for a in disliked]
     if stats["sample"]:
-        consider.append(f"{stats['sample']} of these reviews are sample data made for demonstration.")
+        consider.append(f"{stats['sample']} of these reviews are synthetic sample data made for demonstration.")
 
     weak = [a["aspect"] for a in table if a["mentions"] < MIN_MENTIONS]
     if not any(a["aspect"] == "Durability" for a in table):
@@ -191,9 +191,10 @@ def answer(question: str, reviews: list[Review]) -> dict:
         return {"answer": "None of the reviews talk about that, so there is not enough evidence to answer.",
                 "reviews": [], "written_by": "none"}
     written = llm.ask(question, [(r.id, r.body) for r in hits])
+    written_by = "language model" if written else "retrieval only"
     if not written:
         stats = analytics.summarise(hits)
         written = (f"{len(hits)} reviews touch on this: {stats['positive']} positive, {stats['negative']} negative, "
                    f"{stats['mixed']} mixed, {stats['neutral']} neutral. They are listed below.")
     return {"answer": written, "reviews": [r.id for r in hits],
-            "written_by": "language model" if llm.enabled() else "retrieval only"}
+            "written_by": written_by}

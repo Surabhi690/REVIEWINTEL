@@ -29,7 +29,7 @@ export const Badge = ({ label }: { label: Label }) => (
 )
 
 export const SampleTag = () => (
-  <span className="rounded border border-mix/60 bg-mix/10 px-1.5 py-px text-xs font-medium text-ink">Sample data</span>
+  <span className="rounded border border-mix/60 bg-mix/10 px-1.5 py-px text-xs font-medium text-ink" title="Made up for demonstration">Synthetic sample</span>
 )
 
 export const Stars = ({ value }: { value: number | null }) =>

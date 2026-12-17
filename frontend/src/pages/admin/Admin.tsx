@@ -20,7 +20,7 @@ export default function Admin() {
   const [wide, setWide] = useState(() => window.innerWidth > 900)
   const { user, signOut } = useAuth()
   const { pathname } = useLocation()
-  const pending = useData<{ statuses: { pending: number } }>(`/admin/attention?at=${encodeURIComponent(pathname)}`).data?.statuses.pending
+  const attention = useData<{ statuses: { pending: number }; synthetic: number }>(`/admin/attention?at=${encodeURIComponent(pathname)}`).data
   const item = ({ isActive }: { isActive: boolean }) => `flex items-center gap-3 rounded-md px-3 py-2 text-sm ${isActive ? 'bg-white/15 text-white' : 'text-white/70 hover:text-white'}`
   return (
     <div className="flex min-h-screen bg-wash">
@@ -31,7 +31,7 @@ export default function Admin() {
         {PAGES.map(([to, name, Icon]) => (
           <NavLink key={to} to={`/admin/${to}`} end={!to} className={item} title={name}>
             <Icon size={18} className="shrink-0" />{wide && name}
-            {wide && to === 'reviews' && !!pending && <span className="ml-auto rounded-full bg-mix px-1.5 text-xs font-bold text-ink" aria-label={`${pending} pending`}>{pending}</span>}
+            {wide && to === 'reviews' && !!attention?.statuses.pending && <span className="ml-auto rounded-full bg-mix px-1.5 text-xs font-bold text-ink" aria-label={`${attention.statuses.pending} pending`}>{attention.statuses.pending}</span>}
           </NavLink>
         ))}
         <NavLink to="/" className={`${item({ isActive: false })} mt-auto`} title="Customer site"><Store size={18} />{wide && 'Customer site'}</NavLink>
@@ -43,6 +43,11 @@ export default function Admin() {
         <button className={`${item({ isActive: false })} cursor-pointer`} onClick={signOut} title="Sign out"><LogOut size={18} className="shrink-0" />{wide && 'Sign out'}</button>
       </aside>
       <main className="min-w-0 flex-1 p-4 md:p-8">
+        {!!attention?.synthetic && (
+          <p className="mb-4 rounded-md border border-mix/50 bg-mix/10 px-3 py-2 text-sm">
+            Charts, insights and lists here include {attention.synthetic} synthetic sample reviews, made up for demonstration.
+          </p>
+        )}
         <Routes>
           <Route index element={<Overview />} />
           <Route path="sentiment" element={<Sentiment />} />

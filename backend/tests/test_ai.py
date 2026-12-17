@@ -61,7 +61,7 @@ def test_product_markup_is_parsed():
 
 
 def test_transformer_scores_are_mapped(monkeypatch):
-    fake = lambda texts: [[{"label": "negative", "score": 0.1}, {"label": "neutral", "score": 0.1},
+    fake = lambda texts, **kwargs: [[{"label": "negative", "score": 0.1}, {"label": "neutral", "score": 0.1},
                            {"label": "positive", "score": 0.8}]]
     monkeypatch.setattr(sentiment.get_settings(), "sentiment_backend", "transformer")
     monkeypatch.setattr(sentiment, "_pipeline", lambda: fake)
@@ -81,3 +81,32 @@ def test_language_model_must_cite_what_it_was_given(monkeypatch, reply, kept):
     monkeypatch.setattr(llm.get_settings(), "llm_model", "test")
     monkeypatch.setattr(llm.httpx, "post", lambda *a, **k: Response())
     assert (llm.ask("q", [(1, "Sound is good")]) is not None) == kept
+
+
+def test_failed_language_model_is_not_credited(monkeypatch):
+    from app.ai import llm, verdict
+    from app.models import Review
+
+    monkeypatch.setattr(llm.get_settings(), "llm_api_key", "test")
+    monkeypatch.setattr(llm.get_settings(), "llm_model", "test")
+    monkeypatch.setattr(llm, "ask", lambda *a, **k: None)
+    reviews = [Review(id=i, body=b, is_synthetic=False, source="platform") for i, b in
+               ((1, "The pump leaked in the box"), (2, "Lovely soft texture"))]
+    assert verdict.answer("Does the pump leak?", reviews)["written_by"] == "retrieval only"
+
+
+def test_redirected_robots_rules_are_still_obeyed(monkeypatch):
+    import httpx
+
+    def site(request):
+        if request.url.path == "/robots.txt":
+            return httpx.Response(301, headers={"location": "/rules.txt"})
+        if request.url.path == "/rules.txt":
+            return httpx.Response(200, text="User-agent: *\nDisallow: /private")
+        pytest.fail("the page itself must not be requested")
+
+    real = httpx.Client
+    monkeypatch.setattr(extraction, "check_public_url", lambda u: u)
+    monkeypatch.setattr(extraction.httpx, "Client", lambda **kw: real(transport=httpx.MockTransport(site), **kw))
+    with pytest.raises(extraction.ExtractionError, match="asks automated tools"):
+        extraction._fetch("https://shop.example/private/item")

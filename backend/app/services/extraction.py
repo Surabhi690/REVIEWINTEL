@@ -54,14 +54,25 @@ def from_link_text(url: str) -> dict:
     return {"name": name}
 
 
+def _robots(client: httpx.Client, url: str) -> httpx.Response:
+    """Fetch robots.txt, following redirects one checked hop at a time."""
+    target = urljoin(url, "/robots.txt")
+    for _ in range(4):
+        check_public_url(target)
+        res = client.get(target)
+        if not res.is_redirect:
+            return res
+        target = urljoin(target, res.headers.get("location", ""))
+    raise ExtractionError("This site did not let us check its crawling rules, so the page was not read.")
+
+
 def _fetch(url: str) -> tuple[str, str]:
     with httpx.Client(headers={"User-Agent": AGENT}, timeout=12, follow_redirects=False) as client:
         for _ in range(4):
             check_public_url(url)
             if marketplace(urlparse(url).hostname):
                 raise ExtractionError("That link leads to a marketplace that does not allow automated reading.")
-            robots_url = urljoin(url, "/robots.txt")
-            robots = client.get(robots_url)
+            robots = _robots(client, url)
             if robots.status_code == 200:
                 rules = RobotFileParser()
                 rules.parse(robots.text.splitlines())

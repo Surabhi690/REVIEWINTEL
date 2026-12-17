@@ -1,4 +1,5 @@
 import io
+from pathlib import Path
 
 ADMIN_ROUTES = ["/api/admin/overview", "/api/admin/reviews", "/api/admin/export/reviews.csv", "/api/admin/audit"]
 
@@ -73,7 +74,7 @@ def test_compare_ask_timeline_insights(client, admin):
 
 
 def test_import_skips_loose_matches_and_duplicates(client, admin):
-    data = open("data/sample_reviews.csv", "rb").read()
+    data = (Path(__file__).resolve().parent.parent / "data" / "sample_reviews.csv").read_bytes()
     send = lambda: client.post("/api/admin/import", headers=admin,
                                files={"file": ("sample.csv", io.BytesIO(data), "text/csv")}).json()
     first = send()
@@ -92,3 +93,9 @@ def test_thresholds(client, admin):
     assert client.put("/api/admin/thresholds", headers=admin, json=bad).status_code == 422
     good = {"limited": 5, "emerging": 20, "established": 50, "large": 100}
     assert client.put("/api/admin/thresholds", headers=admin, json=good).status_code == 200
+
+
+def test_blank_name_is_refused(client):
+    res = client.post("/api/auth/register",
+                      json={"name": "    ", "email": "blank@example.com", "password": "long-enough-1"})
+    assert res.status_code == 422

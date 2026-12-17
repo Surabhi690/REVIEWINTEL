@@ -1,6 +1,7 @@
 """CSV and PDF exports."""
 import csv
 import io
+from collections import Counter
 from datetime import date
 
 from reportlab.lib import colors
@@ -28,31 +29,34 @@ def rows_for(db: Session, kind: str, product_id: int | None = None) -> tuple[lis
     if kind in ("reviews", "negative", "positive"):
         if kind != "reviews":
             reviews = [r for r in reviews if analytics.label_of(r) == kind]
-        head = ["ID", "Product", "Date", "Rating", "Sentiment", "Source", "Status", "Sample data", "Review"]
+        head = ["ID", "Product", "Date", "Rating", "Sentiment", "Source", "Status", "Synthetic", "Review"]
         return head, [[r.id, names[r.product_id], r.original_date or "Unknown", r.rating or "",
                        analytics.label_of(r), r.source_name, r.status, "yes" if r.is_synthetic else "no", r.body]
                       for r in reviews]
     if kind in ("products", "sentiment"):
-        head = ["Product", "Reviews", "Positive", "Negative", "Neutral", "Mixed", "Avg rating", "Latest review"]
+        head = ["Product", "Reviews", "Synthetic reviews", "Positive", "Negative", "Neutral", "Mixed", "Avg rating",
+                "Latest review"]
         rows = []
         for pid, name in names.items():
             if product_id and pid != product_id:
                 continue
             s = analytics.summarise([r for r in reviews if r.product_id == pid])
-            rows.append([name, s["total"], s["positive"], s["negative"], s["neutral"], s["mixed"],
+            rows.append([name, s["total"], s["sample"], s["positive"], s["negative"], s["neutral"], s["mixed"],
                          s["average_rating"] or "", s["latest"] or ""])
         return head, rows
     if kind == "monthly":
-        head = ["Month", "Reviews", "Positive", "Negative", "Neutral", "Mixed"]
-        return head, [[m["period"], m["total"], m["positive"], m["negative"], m["neutral"], m["mixed"]]
-                      for m in analytics.timeline(reviews)]
+        head = ["Month", "Reviews", "Synthetic reviews", "Positive", "Negative", "Neutral", "Mixed"]
+        synthetic = Counter(f"{r.original_date:%Y-%m}" for r in reviews if r.is_synthetic and r.original_date)
+        return head, [[m["period"], m["total"], synthetic[m["period"]], m["positive"], m["negative"], m["neutral"],
+                       m["mixed"]] for m in analytics.timeline(reviews)]
     if kind == "insights":
         query = select(AIInsight)
         if product_id:
             query = query.where(AIInsight.product_id == product_id)
-        head = ["Severity", "Insight", "Explanation", "Reviews", "Period", "Suggested action"]
-        return head, [[i.severity, i.title, i.explanation, i.review_count, i.period, i.action]
-                      for i in db.scalars(query).all()]
+        synthetic = {r.product_id for r in reviews if r.is_synthetic}
+        head = ["Severity", "Insight", "Explanation", "Reviews", "Period", "Suggested action", "Synthetic data"]
+        return head, [[i.severity, i.title, i.explanation, i.review_count, i.period, i.action,
+                       "yes" if i.product_id in synthetic else "no"] for i in db.scalars(query).all()]
     raise KeyError(kind)
 
 
