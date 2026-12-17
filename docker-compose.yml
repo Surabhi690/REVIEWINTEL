@@ -1,0 +1,15 @@
+# Only needed if you want PostgreSQL instead of the default SQLite file.
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: reviewintel
+      POSTGRES_PASSWORD: reviewintel
+      POSTGRES_DB: reviewintel
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+
+volumes:
+  pgdata:
