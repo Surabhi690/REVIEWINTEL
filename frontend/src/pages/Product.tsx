@@ -64,9 +64,17 @@ const Recent = ({ name, items }: { name: string; items: Brief[] }) => (
   </div>
 )
 
+/** Shows [#12] markers as buttons that open the review behind the sentence. */
+function Cited({ text, onCite }: { text: string; onCite: (ids: number[]) => void }) {
+  return <>{text.split(/(\[#\d+\])/).map((part, i) => {
+    const m = part.match(/^\[#(\d+)\]$/)
+    return m ? <button key={i} className="link text-sm" aria-label={`Open review ${m[1]}`} onClick={() => onCite([Number(m[1])])}>#{m[1]}</button> : part
+  })}</>
+}
+
 function Ask({ id, onCite }: { id: number; onCite: (ids: number[]) => void }) {
   const [question, setQuestion] = useState('')
-  const [reply, setReply] = useState<{ answer: string; reviews: number[]; written_by: string } | null>(null)
+  const [reply, setReply] = useState<{ answer: string; reviews: number[]; written_by: string; note: string } | null>(null)
   const [error, setError] = useState('')
   return (
     <section className="panel">
@@ -76,7 +84,10 @@ function Ask({ id, onCite }: { id: number; onCite: (ids: number[]) => void }) {
         <button className="btn">Ask</button>
       </form>
       <ErrorNote message={error} />
-      {reply && <p className="mt-3 text-sm" role="status">{reply.answer} {reply.reviews.length > 0 && <button className="link" onClick={() => onCite(reply.reviews)}>Read these {reply.reviews.length} reviews</button>}</p>}
+      {reply && <div className="mt-3 text-sm" role="status">
+        <p><Cited text={reply.answer} onCite={onCite} /> {reply.reviews.length > 0 && <button className="link" onClick={() => onCite(reply.reviews)}>Read these {reply.reviews.length} reviews</button>}</p>
+        {reply.note && <p className="mt-1 text-muted">{reply.note}</p>}
+      </div>}
     </section>
   )
 }
@@ -143,12 +154,21 @@ function ProductView({ id }: { id: string }) {
 
       <section>
         <h2>Understand before you buy</h2>
-        <p className="mt-2 max-w-[68ch] text-lg">{v.summary}</p>
-        <p className="mt-1 text-sm text-muted">Summary {v.written_by}.</p>
+        <p className="mt-2 max-w-[68ch] text-lg"><Cited text={v.summary} onCite={cite} /></p>
+        <p className="mt-1 text-sm text-muted">{v.note || `Summary ${v.written_by}.`}</p>
         <div className="mt-5 grid gap-8 md:grid-cols-2">
           {points('What customers love', v.loved, 'text-pos')}
           {points('What customers dislike', v.disliked, 'text-neg')}
         </div>
+        {v.complaints?.written_by === 'language model' && (
+          <div className="mt-5">
+            <h3>Recurring complaints, found by a language model</h3>
+            <ul>{v.complaints.items.map((c) => (
+              <li key={c.theme} className="flex justify-between border-b border-line py-1.5 text-sm">{c.theme}
+                <button className="link" onClick={() => cite(c.review_ids)}>{c.count} reviews</button></li>))}</ul>
+            <p className="mt-1 text-sm text-muted">{v.complaints.note}</p>
+          </div>
+        )}
         {v.consider.length > 0 && <><h3 className="mt-5">Consider before buying</h3><ul className="list-disc pl-5 text-sm">{v.consider.map((c) => <li key={c}>{c}</li>)}</ul></>}
         {v.insufficient.length > 0 && <p className="mt-4 text-sm text-muted">Too little evidence to say anything about: {v.insufficient.join(', ')}.</p>}
       </section>

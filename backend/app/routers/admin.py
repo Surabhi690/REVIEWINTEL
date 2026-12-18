@@ -5,7 +5,7 @@ from fastapi import APIRouter, Depends, File, HTTPException, Response, UploadFil
 from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
-from ..ai import text, verdict
+from ..ai import llm, sentiment, text, verdict
 from ..database import get_db
 from ..models import (AIInsight, AppSetting, AuditLog, Brand, ModerationHistory, Notification, Product,
                       ProductSpecification, Review, ReviewReport, User)
@@ -293,3 +293,9 @@ def export(kind: str, fmt: str, product_id: int = 0, db: Session = Depends(get_d
     media = "text/csv" if fmt == "csv" else "application/pdf"
     return Response(body, media_type=media,
                     headers={"Content-Disposition": f'attachment; filename="reviewintel-{kind}.{fmt}"'})
+
+
+@router.get("/ai-status")
+def ai_status(admin: User = Depends(require_admin)):
+    """Which sentiment backend is scoring reviews and whether the language model is reachable. No secrets."""
+    return {"sentiment": sentiment.status(), "llm": llm.status()}

@@ -106,6 +106,7 @@ const LEVELS = [['limited', 'Limited evidence from'], ['emerging', 'Emerging pat
 export function Reports() {
   const meta = useData<{ thresholds: Record<string, number> }>('/meta')
   const log = useData<{ by: string; action: string; detail: string; at: string }[]>('/admin/audit')
+  const ai = useData<{ sentiment: { configured: string; active: string; model: string; fallback_reason: string | null }; llm: { configured: boolean; model: string | null; host: string | null; paused: boolean; last_error: string | null } }>('/admin/ai-status')
   const [message, setMessage] = useState('')
   const [error, setError] = useState('')
   const guard = async (fn: () => Promise<string | void>) => {
@@ -128,6 +129,16 @@ export function Reports() {
           <tr key={kind}><td>{name}</td><td className="text-right">{['csv', 'pdf'].map((f) => <button key={f} className="btn-plain ml-2" onClick={() => guard(() => api.download(`/admin/export/${kind}.${f}`, `reviewintel-${kind}.${f}`))}>{f.toUpperCase()}</button>)}</td></tr>
         ))}</tbody></table>
       </section>
+      {ai.data && (
+        <section className="panel">
+          <h3 className="mb-2">AI services</h3>
+          <p className="text-sm">Sentiment: {ai.data.sentiment.active === 'transformer' ? `transformer model ${ai.data.sentiment.model}` : 'VADER with a product word list'}.
+            {ai.data.sentiment.fallback_reason && <span className="text-neg"> Using VADER instead of the requested {ai.data.sentiment.configured} backend. {ai.data.sentiment.fallback_reason}</span>}</p>
+          <p className="mt-1 text-sm">Language model: {ai.data.llm.configured ? `${ai.data.llm.model} at ${ai.data.llm.host}` : 'not configured, so summaries and answers are computed from review counts'}.
+            {ai.data.llm.paused && <span className="text-neg"> Paused for a minute after repeated failures.</span>}
+            {ai.data.llm.last_error && <span className="text-neg"> Last error: {ai.data.llm.last_error}.</span>}</p>
+        </section>
+      )}
       <section className="panel">
         <h3>Import reviews</h3>
         <p className="mb-2 text-sm text-muted">CSV or Excel with a body column, plus product_id or exact name and brand. Optional: rating, date, author, source, source_url, is_synthetic. Try backend/data/sample_reviews.csv.</p>

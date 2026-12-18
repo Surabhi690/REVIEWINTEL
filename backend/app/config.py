@@ -28,9 +28,12 @@ class Settings(BaseSettings):
     transformer_model: str = "cardiffnlp/twitter-roberta-base-sentiment-latest"
 
     # Any OpenAI-compatible chat endpoint. Left empty, summaries are built from the numbers.
+    # The key is read here, on the server, and is never sent to the browser.
     llm_api_key: str = ""
     llm_base_url: str = "https://api.openai.com/v1"
     llm_model: str = ""
+    llm_timeout_seconds: float = 20.0
+    llm_temperature: float = 0.2  # a negative value leaves it out, for models that reject the setting
 
     # Domains whose published review markup you have permission to collect.
     review_source_domains: str = ""

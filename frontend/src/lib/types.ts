@@ -24,7 +24,8 @@ export interface Product extends ProductCard {
   recent_positive: Brief[]; recent_negative: Brief[]
   complaint_topics: { terms: string[]; size: number }[]
   verdict: {
-    evidence: string; review_count: number; summary: string; written_by: string
+    evidence: string; review_count: number; summary: string; written_by: string; note: string; cited_ids: number[]
+    complaints: { written_by: string; note: string; items: { theme: string; count: number; review_ids: number[] }[] } | null
     loved: Point[]; disliked: Point[]; consider: string[]; insufficient: string[]
   }
 }

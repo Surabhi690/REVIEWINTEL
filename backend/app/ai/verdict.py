@@ -2,6 +2,7 @@
 
 All of it is derived from stored reviews and carries the IDs of the reviews behind it.
 """
+from concurrent.futures import ThreadPoolExecutor
 from datetime import date, timedelta
 
 from sklearn.feature_extraction.text import TfidfVectorizer
@@ -55,7 +56,20 @@ def _join(names: list[str]) -> str:
     return names[0] if len(names) == 1 else f"{', '.join(names[:-1])} and {names[-1]}"
 
 
-def product_verdict(product: Product, reviews: list[Review], limits: dict, today: date | None = None) -> dict:
+def _provenance(result: llm.Result | None, what: str, computed_from: str) -> tuple[str, str]:
+    """(who wrote it, one plain sentence saying so). Anything the model did not produce is labelled as computed."""
+    if result is not None and result.ok and not result.insufficient:
+        return "language model", f"{what} written by a language model. Each [#number] opens the review behind it."
+    note = f"{what} computed from {computed_from}."
+    if result is not None and result.insufficient:
+        note += " The language model said the reviews do not say enough."
+    elif result is not None and result.status != "not_configured":
+        note += f" {result.note(what.lower())}"
+    return f"computed from {computed_from}", note
+
+
+def product_verdict(product: Product, reviews: list[Review], limits: dict, today: date | None = None,
+                    use_llm: bool = True) -> dict:
     today = today or date.today()
     stats = analytics.summarise(reviews)
     level = analytics.evidence(stats["total"], limits)
@@ -89,16 +103,34 @@ def product_verdict(product: Product, reviews: list[Review], limits: dict, today
     cited = list(dict.fromkeys(i for a in loved for i in a["positive_ids"][:4]))
     cited += [i for a in disliked for i in a["negative_ids"][:4] if i not in cited]
     by_id = {r.id: r for r in reviews}
-    written = llm.ask(
-        f"In under 90 words, tell a shopper what reviewers of '{product.name}' praise and complain about.",
-        [(i, by_id[i].body) for i in cited[:24]],
-    ) if enough else None
+    complaint_pool = [r for r in sorted(reviews, key=lambda r: r.original_date or date.min, reverse=True)
+                      if analytics.label_of(r) in ("negative", "mixed")][:40]
+    written = recurring = None
+    if enough and use_llm and llm.enabled():
+        with ThreadPoolExecutor(max_workers=2) as pool:  # two independent calls, so the first visit waits once
+            first = pool.submit(llm.summarise, product.name, [(i, by_id[i].body) for i in cited[:24]])
+            second = pool.submit(llm.complaints, product.name, [(r.id, r.body) for r in complaint_pool]
+                                 ) if len(complaint_pool) >= 4 else None
+            written, recurring = first.result(), second.result() if second else None
+    summary_by, summary_note = _provenance(written, "Summary", "review counts")
+    complaints_by, complaints_note = _provenance(recurring, "Recurring complaints", "keyword counts")
+    complaints_note = complaints_note.replace(
+        "Each [#number] opens the review behind it.",
+        "The app counts the reviews behind each theme itself; each count opens them.")
+    use_written = written is not None and written.ok and written.text
+    computed_complaints = [{"theme": a["aspect"], "count": a["negative"], "review_ids": a["negative_ids"][:5]}
+                           for a in disliked]
 
     return {
         "evidence": level,
         "review_count": stats["total"],
-        "summary": written or summary,
-        "written_by": "language model" if written else "computed from review counts",
+        "summary": written.text if use_written else summary,
+        "written_by": summary_by,
+        "note": summary_note if use_llm else "",
+        "cited_ids": written.ids if use_written else [],
+        "complaints": {"written_by": complaints_by, "note": complaints_note,
+                       "items": recurring.items if recurring is not None and recurring.ok and recurring.items
+                       else computed_complaints} if enough else None,
         "loved": [point(a, "positive") for a in loved] if enough else [],
         "disliked": [point(a, "negative") for a in disliked] if enough else [],
         "consider": consider if enough else [],
@@ -181,20 +213,25 @@ def insights_for(product: Product, reviews: list[Review], today: date | None = N
 
 def answer(question: str, reviews: list[Review]) -> dict:
     """Retrieve the closest reviews, then let the model (if any) answer from them alone."""
+    none = {"reviews": [], "written_by": "none", "note": "", "cited_ids": []}
     if not reviews:
-        return {"answer": "There are no reviews to answer from yet.", "reviews": [], "written_by": "none"}
+        return {"answer": "There are no reviews to answer from yet.", **none}
     matrix = TfidfVectorizer(stop_words="english", sublinear_tf=True).fit_transform(
         [question] + [r.body for r in reviews])
     sims = cosine_similarity(matrix[0], matrix[1:])[0]
     hits = [reviews[i] for i in sims.argsort()[::-1][:8] if sims[i] > 0.05]
     if not hits:
-        return {"answer": "None of the reviews talk about that, so there is not enough evidence to answer.",
-                "reviews": [], "written_by": "none"}
-    written = llm.ask(question, [(r.id, r.body) for r in hits])
-    written_by = "language model" if written else "retrieval only"
-    if not written:
+        return {"answer": "None of the reviews talk about that, so there is not enough evidence to answer.", **none}
+    result = llm.answer(question, [(r.id, r.body) for r in hits])
+    written_by, note = _provenance(result, "Answer", "the closest reviews")
+    if result.ok and result.text:
+        text, cited = result.text, result.ids
+    elif result.ok:  # the model looked and found nothing relevant
+        text, cited = "The language model found that the closest reviews do not contain enough to answer this.", []
+        written_by = "language model"
+    else:
         stats = analytics.summarise(hits)
-        written = (f"{len(hits)} reviews touch on this: {stats['positive']} positive, {stats['negative']} negative, "
-                   f"{stats['mixed']} mixed, {stats['neutral']} neutral. They are listed below.")
-    return {"answer": written, "reviews": [r.id for r in hits],
-            "written_by": written_by}
+        text, cited = (f"{len(hits)} reviews touch on this: {stats['positive']} positive, {stats['negative']} negative, "
+                       f"{stats['mixed']} mixed, {stats['neutral']} neutral. They are listed below."), []
+        written_by = "retrieval only"
+    return {"answer": text, "reviews": [r.id for r in hits], "written_by": written_by, "note": note, "cited_ids": cited}

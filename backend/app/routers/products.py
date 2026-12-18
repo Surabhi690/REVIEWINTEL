@@ -178,7 +178,7 @@ def compare(ids: str, user: User | None = Depends(optional_user), db: Session = 
     for product_id in wanted:
         p = get_product(db, product_id)
         reviews = analytics.load(db, p.id)
-        v = verdict.product_verdict(p, reviews, limits)
+        v = verdict.product_verdict(p, reviews, limits, use_llm=False)
         average = lambda field: (round(sum(vals) / len(vals), 1), len(vals)) if (
             vals := [getattr(r, field) for r in reviews if getattr(r, field)]) else None
         items.append({

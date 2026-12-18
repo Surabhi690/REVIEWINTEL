@@ -69,30 +69,7 @@ def test_transformer_scores_are_mapped(monkeypatch):
     assert result["label"] == "positive" and result["confidence"] == 0.8
 
 
-@pytest.mark.parametrize("reply,kept", [("Praised for sound [#1].", True), ("Great [#99].", False), ("Great.", False)])
-def test_language_model_must_cite_what_it_was_given(monkeypatch, reply, kept):
-    from app.ai import llm
-
-    class Response:
-        raise_for_status = lambda self: None
-        json = lambda self: {"choices": [{"message": {"content": reply}}]}
-
-    monkeypatch.setattr(llm.get_settings(), "llm_api_key", "test")
-    monkeypatch.setattr(llm.get_settings(), "llm_model", "test")
-    monkeypatch.setattr(llm.httpx, "post", lambda *a, **k: Response())
-    assert (llm.ask("q", [(1, "Sound is good")]) is not None) == kept
-
-
-def test_failed_language_model_is_not_credited(monkeypatch):
-    from app.ai import llm, verdict
-    from app.models import Review
-
-    monkeypatch.setattr(llm.get_settings(), "llm_api_key", "test")
-    monkeypatch.setattr(llm.get_settings(), "llm_model", "test")
-    monkeypatch.setattr(llm, "ask", lambda *a, **k: None)
-    reviews = [Review(id=i, body=b, is_synthetic=False, source="platform") for i, b in
-               ((1, "The pump leaked in the box"), (2, "Lovely soft texture"))]
-    assert verdict.answer("Does the pump leak?", reviews)["written_by"] == "retrieval only"
+# Language model tests (citations, fallbacks, failures) live in test_integrations.py.
 
 
 def test_redirected_robots_rules_are_still_obeyed(monkeypatch):
