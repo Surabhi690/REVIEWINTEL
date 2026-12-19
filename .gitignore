@@ -8,3 +8,11 @@ __pycache__/
 .secret_key
 backend/uploads/
 .DS_Store
+*.safetensors
+*.bin
+*.pt
+*.pth
+*.ckpt
+*.onnx
+models/
+.cache/
